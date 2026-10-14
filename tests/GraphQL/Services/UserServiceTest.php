@@ -403,4 +403,19 @@ class UserServiceTest extends GraphQLTestCase
                 && $request->body()->all()['variables']['status'] === null
         );
     }
+
+    public function test_by_role_normalises_to_the_graphql_enum(): void
+    {
+        $this->mockGql([
+            Users::class => $this->gqlResponse([
+                'site' => ['users' => $this->gqlEdgeConnection([$this->gqlUserNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->users->byRole('site_admin')->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Users $request) => $request->body()->all()['variables']['filter'] === ['role' => 'SITE_ADMIN']
+        );
+    }
 }

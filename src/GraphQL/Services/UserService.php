@@ -50,7 +50,10 @@ class UserService extends Resource
     }
 
     /**
-     * Return a list of Users filtered by role
+     * Return a list of Users filtered by role.
+     *
+     * $role is normalised to the case-insensitive GraphQL `UserRole` enum, so
+     * both the REST style ("site_admin") and the enum form ("SITE_ADMIN") work.
      *
      * @param string $role
      * @param int $per_page
@@ -59,7 +62,7 @@ class UserService extends Resource
      */
     public function byRole(string $role, int $per_page = 100, int $custom_fields_per_page = 50): Paginator
     {
-        return $this->users($per_page, $custom_fields_per_page, ['role' => $role]);
+        return $this->users($per_page, $custom_fields_per_page, ['role' => strtoupper($role)]);
     }
 
     /**
