@@ -5,13 +5,17 @@ namespace WooNinja\ThinkificSaloon\Tests\GraphQL\Services;
 use WooNinja\ThinkificSaloon\GraphQL\Auth\ThinkificAuthenticator;
 use WooNinja\ThinkificSaloon\GraphQL\Connectors\ThinkificConnector;
 use WooNinja\ThinkificSaloon\GraphQL\Services\AssignmentService;
+use WooNinja\ThinkificSaloon\GraphQL\Services\BundleService;
+use WooNinja\ThinkificSaloon\GraphQL\Services\CategoryService;
 use WooNinja\ThinkificSaloon\GraphQL\Services\CertificateService;
 use WooNinja\ThinkificSaloon\GraphQL\Services\CourseService;
+use WooNinja\ThinkificSaloon\GraphQL\Services\CustomRoleService;
 use WooNinja\ThinkificSaloon\GraphQL\Services\GroupService;
 use WooNinja\ThinkificSaloon\GraphQL\Services\ProductService;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Users\Me;
 use WooNinja\ThinkificSaloon\GraphQL\Services\QuizService;
 use WooNinja\ThinkificSaloon\GraphQL\Services\SurveyService;
+use WooNinja\ThinkificSaloon\GraphQL\Services\TeamService;
 use WooNinja\ThinkificSaloon\GraphQL\Services\ThinkificGraphQLService;
 use WooNinja\ThinkificSaloon\GraphQL\Services\UserService;
 use WooNinja\ThinkificSaloon\Tests\GraphQL\GraphQLTestCase;
@@ -45,6 +49,11 @@ class ThinkificGraphQLServiceTest extends GraphQLTestCase
         $this->assertInstanceOf(CertificateService::class, $this->gql->certificates);
         $this->assertInstanceOf(ProductService::class, $this->gql->products);
         $this->assertInstanceOf(QuizService::class, $this->gql->quizzes);
+        $this->assertInstanceOf(\WooNinja\ThinkificSaloon\GraphQL\Services\CommunityService::class, $this->gql->community);
+        $this->assertInstanceOf(TeamService::class, $this->gql->team);
+        $this->assertInstanceOf(CustomRoleService::class, $this->gql->custom_roles);
+        $this->assertInstanceOf(CategoryService::class, $this->gql->categories);
+        $this->assertInstanceOf(BundleService::class, $this->gql->bundles);
     }
 
     public function test_can_get_connector(): void

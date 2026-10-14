@@ -20,6 +20,8 @@ final class ThinkificService implements Thinkific, LMSServiceInterface
     public BundleService $bundles;
 
     //CategoriesService
+    public CollectionService $collections;
+
     public ChapterService $chapters;
 
     //CategoryMembershipsService
@@ -34,6 +36,7 @@ final class ThinkificService implements Thinkific, LMSServiceInterface
     public EnrollmentService $enrollments;
 
     //ExternalOrderService
+    public ExternalOrderService $external_orders;
 
     public GroupService $groups;
 
@@ -70,10 +73,12 @@ final class ThinkificService implements Thinkific, LMSServiceInterface
         $this->chapters = new ChapterService($this);
         $this->contents = new ContentService($this);
         $this->coupons = new CouponService($this);
+        $this->collections = new CollectionService($this);
         $this->courses = new CourseService($this);
         $this->course_reviews = new CourseReviewService($this);
         $this->custom_profile_field_definitions = new CustomProfileFieldDefinitionService($this);
         $this->enrollments = new EnrollmentService($this);
+        $this->external_orders = new ExternalOrderService($this);
         $this->groups = new GroupService($this);
         $this->instructors = new InstructorService($this);
         $this->orders = new OrderService($this);

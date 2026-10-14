@@ -13,9 +13,11 @@ use WooNinja\ThinkificSaloon\Services\BundleService;
 use WooNinja\ThinkificSaloon\Services\CouponService;
 use WooNinja\ThinkificSaloon\Services\PromotionService;
 use WooNinja\ThinkificSaloon\Services\ChapterService;
+use WooNinja\ThinkificSaloon\Services\CollectionService;
 use WooNinja\ThinkificSaloon\Services\ContentService;
 use WooNinja\ThinkificSaloon\Services\CourseReviewService;
 use WooNinja\ThinkificSaloon\Services\CustomProfileFieldDefinitionService;
+use WooNinja\ThinkificSaloon\Services\ExternalOrderService;
 use WooNinja\ThinkificSaloon\Services\GroupService;
 use WooNinja\ThinkificSaloon\Services\InstructorService;
 use WooNinja\ThinkificSaloon\Services\SiteScriptService;
@@ -52,6 +54,8 @@ class ThinkificServiceTest extends TestCase
         $this->assertInstanceOf(SiteScriptService::class, $this->service->site_scripts);
         $this->assertInstanceOf(WebhookService::class, $this->service->webhooks);
         $this->assertInstanceOf(OAuthService::class, $this->service->oauth);
+        $this->assertInstanceOf(CollectionService::class, $this->service->collections);
+        $this->assertInstanceOf(ExternalOrderService::class, $this->service->external_orders);
     }
 
     public function test_can_get_connector(): void

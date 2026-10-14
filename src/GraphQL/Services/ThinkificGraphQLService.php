@@ -29,6 +29,11 @@ final class ThinkificGraphQLService implements Thinkific, LMSServiceInterface
     public QuizService $quizzes;
     public CommunityService $community;
 
+    public TeamService $team;
+    public CustomRoleService $custom_roles;
+    public CategoryService $categories;
+    public BundleService $bundles;
+
     public function __construct(string $token, ?string $subdomain = null)
     {
         $this->token = $token;
@@ -55,6 +60,11 @@ final class ThinkificGraphQLService implements Thinkific, LMSServiceInterface
         $this->products = new ProductService($this);
         $this->quizzes = new QuizService($this);
         $this->community = new CommunityService($this);
+
+        $this->team = new TeamService($this);
+        $this->custom_roles = new CustomRoleService($this);
+        $this->categories = new CategoryService($this);
+        $this->bundles = new BundleService($this);
     }
 
     /**
