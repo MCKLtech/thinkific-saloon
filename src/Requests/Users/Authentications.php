@@ -6,6 +6,13 @@ use Saloon\Enums\Method;
 use Saloon\Http\Request;
 use Saloon\Http\Response;
 
+/**
+ * GET /users/{id}/authentications/{provider}.
+ *
+ * $provider must be one of the values Thinkific accepts - `SSO` or
+ * `OPENID_CONNECT` (per the API spec). Any other value returns HTTP 400
+ * "Invalid provider".
+ */
 final class Authentications extends Request
 {
     protected Method $method = Method::GET;
