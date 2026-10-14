@@ -7,17 +7,22 @@ use Saloon\Http\Faking\MockClient;
 use Saloon\Http\PendingRequest;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Community\Attachment;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Community\Community as CommunityDto;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Community\CommunityUser as CommunityUserDto;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Community\Post as PostDto;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Community\Space;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Users\User;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Communities;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Community as CommunityRequest;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\CommunityUser as CommunityUserRequest;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Members;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Post as PostRequest;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Posts;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Replies;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\SearchableMembers;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Space as SpaceRequest;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\SpacePosts;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Spaces;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\TrendingPosts;
 use WooNinja\ThinkificSaloon\Tests\GraphQL\GraphQLTestCase;
 
 class CommunityServiceTest extends GraphQLTestCase
@@ -816,5 +821,273 @@ class CommunityServiceTest extends GraphQLTestCase
         foreach ($queries as $class => $query) {
             $this->assertStringContainsString($expected[$class], $query, $class);
         }
+    }
+
+    // -------------------------------------------------------------------------
+    // members()
+    // -------------------------------------------------------------------------
+
+    public function test_members_returns_community_user_dtos(): void
+    {
+        $this->mockGql([
+            Members::class => $this->gqlResponse([
+                'community' => ['members' => $this->gqlConnection([
+                    $this->gqlCommunityUserNode(['id' => 'cu_1']),
+                    $this->gqlCommunityUserNode(['id' => 'cu_2']),
+                ])],
+            ]),
+        ]);
+
+        $items = iterator_to_array($this->gql->community->members('com_1')->items());
+
+        $this->assertCount(2, $items);
+        $this->assertInstanceOf(CommunityUserDto::class, $items[0]);
+        $this->assertEquals('cu_1', $items[0]->id);
+        $this->assertInstanceOf(Carbon::class, $items[0]->activatedAt);
+        $this->assertSame('2024-01-01', $items[0]->activatedAt->toDateString());
+        $this->assertInstanceOf(User::class, $items[0]->user);
+        $this->assertEquals('bob@example.com', $items[0]->user->email);
+        // The list selection omits the nested community object.
+        $this->assertNull($items[0]->community);
+    }
+
+    public function test_members_forwards_filter_and_order_by(): void
+    {
+        $this->mockGql([
+            Members::class => $this->gqlResponse([
+                'community' => ['members' => $this->gqlConnection([$this->gqlCommunityUserNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->community->members(
+            'com_1',
+            filter: ['active' => true, 'userGids' => ['gid://thinkific/User/1']],
+            orderBy: ['field' => 'ACTIVATED_AT', 'direction' => 'DESC'],
+        )->items());
+
+        MockClient::getGlobal()->assertSent(function (Members $request) {
+            $vars = $request->body()->all()['variables'];
+
+            return $vars['filter'] === ['active' => true, 'userGids' => ['gid://thinkific/User/1']]
+                && $vars['orderBy'] === ['field' => 'ACTIVATED_AT', 'direction' => 'DESC'];
+        });
+    }
+
+    public function test_members_filter_and_order_by_default_to_null(): void
+    {
+        $this->mockGql([
+            Members::class => $this->gqlResponse([
+                'community' => ['members' => $this->gqlConnection([$this->gqlCommunityUserNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->community->members('com_1')->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Members $request) => $request->body()->all()['variables']['filter'] === null
+                && $request->body()->all()['variables']['orderBy'] === null
+        );
+    }
+
+    public function test_members_paginates_with_next_after_cursor(): void
+    {
+        $mock = function (PendingRequest $pending) {
+            $after = $pending->body()->all()['variables']['after'];
+
+            if ($after === null) {
+                return $this->gqlResponse([
+                    'community' => ['members' => $this->gqlConnection(
+                        [$this->gqlCommunityUserNode(['id' => 'cu_1'])],
+                        hasNextPage: true,
+                        endCursor: 'cursor_2',
+                    )],
+                ]);
+            }
+
+            return $this->gqlResponse([
+                'community' => ['members' => $this->gqlConnection([$this->gqlCommunityUserNode(['id' => 'cu_2'])], hasNextPage: false)],
+            ]);
+        };
+
+        $this->mockGql([Members::class => $mock]);
+
+        $pages = 0;
+        $ids   = [];
+        foreach ($this->gql->community->members('com_1') as $response) {
+            $pages++;
+            foreach ($response->dto() as $member) {
+                $ids[] = $member->id;
+            }
+        }
+
+        $this->assertSame(2, $pages);
+        $this->assertSame(['cu_1', 'cu_2'], $ids);
+        MockClient::getGlobal()->assertSent(
+            fn (Members $request) => $request->body()->all()['variables']['after'] === 'cursor_2'
+        );
+    }
+
+    public function test_members_null_user_and_timestamps_do_not_throw(): void
+    {
+        $node = ['id' => 'cu_bare'];
+
+        $this->mockGql([
+            Members::class => $this->gqlResponse([
+                'community' => ['members' => $this->gqlConnection([$node])],
+            ]),
+        ]);
+
+        $member = iterator_to_array($this->gql->community->members('com_1')->items())[0];
+
+        $this->assertSame('cu_bare', $member->id);
+        $this->assertNull($member->activatedAt);
+        $this->assertNull($member->expiresAt);
+        $this->assertNull($member->user);
+        $this->assertNull($member->community);
+    }
+
+    // -------------------------------------------------------------------------
+    // searchableMembers()
+    // -------------------------------------------------------------------------
+
+    public function test_searchable_members_returns_dtos(): void
+    {
+        $this->mockGql([
+            SearchableMembers::class => $this->gqlResponse([
+                'community' => ['searchableMembers' => $this->gqlConnection([$this->gqlCommunityUserNode(['id' => 'cu_9'])])],
+            ]),
+        ]);
+
+        $items = iterator_to_array($this->gql->community->searchableMembers('com_1')->items());
+
+        $this->assertCount(1, $items);
+        $this->assertInstanceOf(CommunityUserDto::class, $items[0]);
+        $this->assertEquals('cu_9', $items[0]->id);
+    }
+
+    public function test_searchable_members_forwards_search_arguments(): void
+    {
+        $this->mockGql([
+            SearchableMembers::class => $this->gqlResponse([
+                'community' => ['searchableMembers' => $this->gqlConnection([$this->gqlCommunityUserNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->community->searchableMembers(
+            'com_1',
+            search_term: 'bob',
+            search_filters: ['EMAIL', 'NAME'],
+            space_id: 'space_1',
+        )->items());
+
+        MockClient::getGlobal()->assertSent(function (SearchableMembers $request) {
+            $vars = $request->body()->all()['variables'];
+
+            return $vars['searchTerm'] === 'bob'
+                && $vars['searchFilters'] === ['EMAIL', 'NAME']
+                && $vars['spaceId'] === 'space_1';
+        });
+    }
+
+    public function test_searchable_members_search_arguments_default_to_null(): void
+    {
+        $this->mockGql([
+            SearchableMembers::class => $this->gqlResponse([
+                'community' => ['searchableMembers' => $this->gqlConnection([$this->gqlCommunityUserNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->community->searchableMembers('com_1')->items());
+
+        MockClient::getGlobal()->assertSent(function (SearchableMembers $request) {
+            $vars = $request->body()->all()['variables'];
+
+            return $vars['searchTerm'] === null
+                && $vars['searchFilters'] === null
+                && $vars['spaceId'] === null
+                && $vars['orderBy'] === null;
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // trendingPosts()
+    // -------------------------------------------------------------------------
+
+    public function test_trending_posts_returns_post_dtos(): void
+    {
+        $this->mockGql([
+            TrendingPosts::class => $this->gqlResponse([
+                'community' => ['trendingPosts' => $this->gqlConnection([$this->gqlPostNode(['id' => 'post_trend'])])],
+            ]),
+        ]);
+
+        $items = iterator_to_array($this->gql->community->trendingPosts('com_1')->items());
+
+        $this->assertCount(1, $items);
+        $this->assertInstanceOf(PostDto::class, $items[0]);
+        $this->assertEquals('post_trend', $items[0]->id);
+        $this->assertEquals('Welcome', $items[0]->title);
+
+        $body = (new TrendingPosts('com_1'))->body()->all();
+        $this->assertStringContainsString('trendingPosts(first: $first, after: $after)', $body['query']);
+    }
+
+    // -------------------------------------------------------------------------
+    // communityUser()
+    // -------------------------------------------------------------------------
+
+    public function test_community_user_returns_dto_with_community_and_user(): void
+    {
+        $this->mockGql([
+            CommunityUserRequest::class => $this->gqlResponse([
+                'communityUser' => $this->gqlCommunityUserNode(['id' => 'cu_42']),
+            ]),
+        ]);
+
+        $member = $this->gql->community->communityUser('com_1', 'cu_42');
+
+        $this->assertInstanceOf(CommunityUserDto::class, $member);
+        $this->assertEquals('cu_42', $member->id);
+        $this->assertInstanceOf(CommunityDto::class, $member->community);
+        $this->assertEquals('General', $member->community->name);
+        $this->assertInstanceOf(User::class, $member->user);
+        $this->assertEquals('bob@example.com', $member->user->email);
+    }
+
+    public function test_community_user_returns_null_when_payload_is_null(): void
+    {
+        $this->mockGql([
+            CommunityUserRequest::class => $this->gqlResponse(['communityUser' => null]),
+        ]);
+
+        $this->assertNull($this->gql->community->communityUser('com_1', 'missing'));
+    }
+
+    public function test_community_user_forwards_optional_arguments(): void
+    {
+        $this->mockGql([
+            CommunityUserRequest::class => $this->gqlResponse(['communityUser' => null]),
+        ]);
+
+        $this->gql->community->communityUser('com_1', null, 'user_9');
+
+        MockClient::getGlobal()->assertSent(
+            fn (CommunityUserRequest $request) => $request->body()->all()['variables'] === [
+                'communityId' => 'com_1',
+                'id'          => null,
+                'userId'      => 'user_9',
+            ]
+        );
+    }
+
+    private function gqlCommunityUserNode(array $overrides = []): array
+    {
+        return array_merge([
+            'id'          => 'cu_1',
+            'activatedAt' => '2024-01-01T00:00:00Z',
+            'expiresAt'   => '2025-01-01T00:00:00Z',
+            'community'   => $this->gqlCommunityNode(),
+            'user'        => $this->gqlUserMinimal(),
+        ], $overrides);
     }
 }

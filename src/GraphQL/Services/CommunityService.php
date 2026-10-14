@@ -4,16 +4,21 @@ namespace WooNinja\ThinkificSaloon\GraphQL\Services;
 
 use Saloon\PaginationPlugin\Paginator;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Community\Community as CommunityDto;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Community\CommunityUser as CommunityUserDto;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Community\Post as PostDto;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Community\Space as SpaceDto;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Communities;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Community as CommunityRequest;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\CommunityUser as CommunityUserRequest;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Members;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Post as PostRequest;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Posts;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Replies;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\SearchableMembers;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Space as SpaceRequest;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\SpacePosts;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Spaces;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\TrendingPosts;
 
 /**
  * Read-only access to Thinkific Communities, Spaces, Posts and replies.
@@ -335,5 +340,85 @@ class CommunityService extends Resource
         $request->after = $after;
 
         return $request;
+    }
+
+    /**
+     * Return a cursor-paginated list of a community's members.
+     *
+     * Filter keys (CommunityUserFilterInput): active, userGids.
+     * Order by (CommunityUserOrderByInput):
+     * ['field' => 'ACTIVATED_AT', 'direction' => 'ASC'].
+     *
+     * The node selection is light, so each DTO's $community is null; use
+     * communityUser() to fetch a single member with its community attached.
+     *
+     * @param string $community_id
+     * @param int    $per_page
+     * @param array  $filter
+     * @param array  $orderBy
+     * @return Paginator
+     */
+    public function members(string $community_id, int $per_page = 25, array $filter = [], array $orderBy = []): Paginator
+    {
+        return (new Members($community_id, $per_page, $filter, $orderBy))
+            ->paginate($this->connector);
+    }
+
+    /**
+     * Return a cursor-paginated list of a community's searchable members.
+     *
+     * Search a member by name or email: $search_term is the user-supplied
+     * string, $search_filters restricts which fields are searched
+     * (SearchFilters enum: EMAIL, NAME), and $space_id scopes to a space.
+     *
+     * Order by (SearchableMemberOrderByInput):
+     * ['field' => 'NAME', 'direction' => 'ASC'].
+     *
+     * @param string      $community_id
+     * @param int         $per_page
+     * @param string|null $search_term
+     * @param array       $search_filters
+     * @param string|null $space_id
+     * @param array       $orderBy
+     * @return Paginator
+     */
+    public function searchableMembers(string $community_id, int $per_page = 25, ?string $search_term = null, array $search_filters = [], ?string $space_id = null, array $orderBy = []): Paginator
+    {
+        return (new SearchableMembers($community_id, $per_page, $search_term, $search_filters, $space_id, $orderBy))
+            ->paginate($this->connector);
+    }
+
+    /**
+     * Return a cursor-paginated list of a community's currently trending posts.
+     *
+     * Nodes map to the same Post DTOs as posts() but with a light field set
+     * (no nested attachments/replies).
+     *
+     * @param string $community_id
+     * @param int    $per_page
+     * @return Paginator
+     */
+    public function trendingPosts(string $community_id, int $per_page = 25): Paginator
+    {
+        return (new TrendingPosts($community_id, $per_page))
+            ->paginate($this->connector);
+    }
+
+    /**
+     * Find a single community user.
+     *
+     * Look up by community user id ($id) alone, or by $user_id together with
+     * $community_id. Returns null when no community user matches.
+     *
+     * @param string|null $community_id
+     * @param string|null $id
+     * @param string|null $user_id
+     * @return CommunityUserDto|null
+     */
+    public function communityUser(?string $community_id = null, ?string $id = null, ?string $user_id = null): ?CommunityUserDto
+    {
+        return $this->connector
+            ->send(new CommunityUserRequest($community_id, $id, $user_id))
+            ->dtoOrFail();
     }
 }
