@@ -11,14 +11,18 @@ dealing with high traffic integration scenarios.
 
 ## REST vs GraphQL
 
-At time of writing (Jan 2024), Thinkific is slowly introducing a GraphQL API. This GraphQL API does not currently
-replicate the complete functionality of the REST API. The intention of this library is to abstract the underlying API
-call, meaning as and when GraphQL matures, end points will be updated to make use them where applicable with the
-confidence that the interface to PHP will remain the same.
+Thinkific exposes both a REST Admin API and a GraphQL API. The GraphQL API does not replicate the complete
+functionality of the REST API, so this library supports both: REST for the full resource surface and GraphQL
+for the newer features (and anything only reachable there). The intention is to abstract the underlying API
+call, meaning as GraphQL matures, end points will be updated to use it where applicable with the confidence
+that the interface to PHP will remain the same.
+
+> Which API do you need? Community posts/replies, quizzes, surveys, assignments and teams are **GraphQL only**
+> — see [Data Model](#data-model) for the id conventions each API uses.
 
 ## Installation
 
-* This library requires PHP 8.0 and later
+* This library requires PHP 8.2 and later
 * The recommended way to install is using Composer
 * This library is intended to speed up development time but is not a shortcut to reading the Thinkific
   documentation. Many endpoints require specific and required fields for successful operation. Always read the
@@ -70,10 +74,13 @@ $client = new \WooNinja\ThinkificSaloon\Services\ThinkificService(
 
 ## Client - GraphQL
 
-The library has basic support for GraphQL endpoints. Feel free to open a PR to add more, or request them via issues.
+The library supports Thinkific's GraphQL `stable` API through `ThinkificGraphQLService`, with one resource service
+per area: `users`, `groups`, `courses`, `assignments`, `surveys`, `certificates`, `products`, `quizzes`,
+`community`, `team`, `custom_roles`, `categories` and `bundles`. Feel free to open a PR to add more, or request
+them via issues.
 
-Below is a theoretical example for interacting with the GraphQL API. Note carefully the ThinkificGraphQLService class
-and the use of an OAuth/private token. You cannot use an API Key with the GraphQL API.
+Below is an example of interacting with the GraphQL API. Note the `ThinkificGraphQLService` class and the use of an
+OAuth/private token. You cannot use an API Key with the GraphQL API.
 
 ```php
 use WooNinja\ThinkificSaloon\GraphQL\Services\ThinkificGraphQLService;
@@ -169,7 +176,9 @@ the caller to treat as incomplete.
 `community` is a **read-only** resource for exporting community posts and their replies:
 `communities()`, `community($id)`, `spaces($community_id)`, `posts($community_id, ...)`,
 `spacePosts($space_id, ...)`, `post($id)`, `replies($post_id, ...)`, `thread($post_id, ...)` and
-`postsWithReplies($community_id, ...)`. There are no write operations.
+`postsWithReplies($community_id, ...)`; plus member discovery via `members($community_id, ...)`,
+`searchableMembers($community_id, ..., $searchTerm)`, `trendingPosts($community_id, ...)` and
+`communityUser(...)`. There are no write operations.
 
 Communities exist at `Site.communities` (there is no top-level list), and the post list queries
 deliberately do **not** nest replies. Nesting a connection inside a paginated connection multiplies
@@ -316,23 +325,55 @@ for($startPage = 2; $startPage <= $total_pages; $startPage++) {
 }
 ```
 
+### Verified against the live API
+
+Both paginators were exercised end-to-end against a real Thinkific site (REST:
+339 users paginated at `limit=3`; GraphQL: 48 groups at `first=5`):
+
+- **REST** – `limit` / `start_page` / `max_pages` behave exactly as documented;
+  `getTotalAPIResults()` and `getTotalAPIPages()` reconcile with a full manual
+  `start_page` walk (339 = 339), a walk past the total stops early, and
+  `limit > total` yields a single page. An empty collection returns 0 without looping.
+- **GraphQL** – cursor pagination is complete and duplicate-free: a full `first=5`
+  walk (10 pages) returns the same 48 ids as a single `first=100` page, every page
+  is `first` long except the last, `endCursor` advances on every page, and the
+  final page reports `hasNextPage = false`. Note the GraphQL paginators take **no**
+  `max_pages` argument — bound a walk with `->setMaxPages(n)`.
+
+## Live-verified API quirks
+
+Behaviours confirmed by running this SDK against a real Thinkific site (see also
+the notes in the Data Model section):
+
+| Area | Behaviour |
+| --- | --- |
+| `Community.searchableMembers` | Requesting `activatedAt` / `expiresAt` makes the resolver return a server error — the SDK omits them for search results (use `members()` for those dates). |
+| `Query.communityUser` | Requires an `id` **or** a `userId`; `communityId` alone errors, so the SDK throws `InvalidArgumentException` with a clear message. |
+| `GET /users/{id}/authentications/{provider}` | `provider` accepts only `SSO` or `OPENID_CONNECT`; any other value is HTTP 400 "Invalid provider". |
+| `GET /promotions/by_coupon` | Returns 404 when no promotion matches the `product_id` + `coupon_code` pair (data-dependent, not an SDK error). |
+
 ## Supported Endpoints
 
-All endpoints follow a similar mechanism to the examples show above. Again, please ensure you read the Thinkific API
+All endpoints follow a similar mechanism to the examples shown above. Again, please ensure you read the Thinkific API
 documentation prior to use as there are numerous required fields for most POST/PUT operations.
 
 - Bundles
 - Chapters
+- Collections (categories and memberships)
 - Contents
 - Coupons
 - Courses
 - Course Reviews
 - Custom Profile Field Definitions
 - Enrollments
+- External Orders (create / purchase / refund)
 - Groups
 - Instructors
+- Orders
+- Product Publish Requests (list / get / approve / deny)
 - Products
 - Promotions
+- Site Scripts
 - Users
 - Webhooks
 - OAuth Helper (Refresh Token Only)
