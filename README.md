@@ -336,7 +336,88 @@ documentation prior to use as there are numerous required fields for most POST/P
 - Users
 - Webhooks
 - OAuth Helper (Refresh Token Only)
-  ID Conventions in the Thinkific API
+
+## Data Model
+
+This library speaks to two Thinkific APIs that share entities but use different
+ID conventions. Getting the IDs right is the single most common source of
+integration bugs, so both are documented here.
+
+- **REST Admin API v1** ([`thinkific-rest-admin-api-v1.yaml`](thinkific-rest-admin-api-v1.yaml)):
+  integer IDs, addressed in the path, e.g. `/courses/1264768`.
+- **GraphQL `stable`** ([`thinkific-unified-graph@stable-production.json`](thinkific-unified-graph@stable-production.json)):
+  `ID` scalars. For users, courses and groups this is the **same numeric id as
+  REST** (the SDK types it `int` on both sides); users additionally expose a
+  global `gid` (`gid://thinkific/User/<id>`) which is what `user(gid:)` expects.
+  Community / space / post IDs are opaque strings — pass them back verbatim,
+  never parse or re-derive them.
+
+> **Auth differs too.** REST accepts an API key + subdomain *or* an OAuth token.
+> **GraphQL requires OAuth** — an API key will not work there.
+
+### REST: how the objects relate
+
+| Object | ID | References (use these fields) |
+| --- | --- | --- |
+| **Product** | `id` | `productable_id` → `Course.id` **or** `Bundle.id`; `productable_type` = `"Course"`/`"Bundle"` |
+| **Course** | `id` | `product_id` → `Product.id`; `chapter_ids[]` → `Chapter.id`; `instructor_id` → `Instructor.id`; `user_id` → owner `User.id` |
+| **Bundle** | `id` | `course_ids[]` → `Course.id` |
+| **Chapter** | `id` | `content_ids[]` → `Content.id` |
+| **Content** | `id` | `chapter_id` → `Chapter.id` |
+| **Enrollment** | `id` | `course_id` → **`Course.id`** (== `Product.productable_id`, *not* `Product.id`); `user_id` → `User.id` |
+| **Group** | `id` | members via `POST /group_users` (`user_ids`, `group_ids`); analysts via `POST /groups/{group_id}/analysts` |
+| **Instructor** | `id` | `user_id` → `User.id` |
+| **Course Review** | `id` | `course_id` → `Course.id`; `user_id` → `User.id` |
+| **Coupon** | `id` | `promotion_id` → `Promotion.id` |
+| **Promotion** | `id` | `product_ids[]` → `Product.id`; `coupon_ids[]` → `Coupon.id` |
+| **Order** | `id` | `product_id` → `Product.id`; `user_id` → `User.id`; `coupon_id` → `Coupon.id` |
+| **Custom Profile Field** | `id` | `custom_profile_field_definition_id` → definition id |
+| **Site Script** | `id` (string) | — |
+
+**The classic gotcha — enrolments.** An `Enrollment.course_id` is the **Course**
+id, which is the same value as `Product.productable_id` — *not* `Product.id`:
+
+```php
+$product = $client->products->get($productId);   // Product.id
+
+$enrollment = $client->enrollments->create(new CreateEnrollment(
+    user_id: $user->id,
+    course_id: $product->productable_id,          // == Course.id, NOT Product.id
+    activated_at: null,
+    expiry_date: null,
+));
+```
+
+For a bundle, the `productable_id` is the **Bundle** id: list its courses with
+`$client->bundles->courses($product->productable_id)` and enrol at bundle level
+with `$client->bundles->createEnrollment(new CreateBundleEnrollment(
+productable_id: $product->productable_id, ...))`.
+
+### GraphQL: how the objects relate
+
+| Object | Key fields | Notes |
+| --- | --- | --- |
+| **User** | `id`, `gid`, `email` | `user(gid:)` takes `gid`; `userByEmail(email:)` takes the email. `id` == REST `User.id` |
+| **Course** | `id`, `slug` | `course(id:)` / `courseBySlug(slug:)`. `id` == REST `Course.id` |
+| **Product** | `id`, `itemId` / `productableId`, `itemType` / `productableType`, `item` | `itemId` === REST `Product.productable_id`; `item` is the linked `Course`/`Bundle` |
+| **Group** | `id`, `name`, `users` | `group(id:)`. `id` == REST `Group.id` |
+| **Community** | `id`, `slug`, `posts`, `spaces`, `members` | `site.communities` lists them; `id` is opaque |
+| **Space** | `id`, `community`, `posts` | `space(id:)`; `id` is opaque |
+| **Post** | `id`, `author` (`User`), `replies` (`PostConnection`), `depth`, `replyCount` | replies are themselves `Post`s — `depth` marks nesting; `id` is opaque |
+| **CertificateRecord** | `id`, `issuedId` (= credential id), `user`, `course` | `issuedId` is the credential string the SDK surfaces as `Certificate::$credential_id` |
+| **Assignment submission** | `id`, `user` | course/chapter/lesson via `assignment.lesson.chapter.course.product` |
+| **Quiz submission** | `id`, `quiz { id }`, `user` | — |
+
+### Which ID to use, at a glance
+
+| Task | Use |
+| --- | --- |
+| Enrol a user in a course | REST `Course.id` == `Product.productable_id` (**never** `Product.id`) |
+| Enrol a user in a bundle | the Bundle's `productable_id` |
+| Fetch a user (GraphQL) | `User.gid` for `user(gid:)`, or the email for `userByEmail(email:)` |
+| Relate a GraphQL product to its course | `Product.itemId` (== REST `Product.productable_id`) |
+| Cross-reference the two APIs | `Course.id`, `User.id`, `Group.id` are the same numeric value in REST and GraphQL |
+| Community post / reply / space | the opaque `ID` returned by GraphQL, passed straight back |
 
 ## Linking Products, Courses and Enrollments
 
