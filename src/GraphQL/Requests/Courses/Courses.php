@@ -41,7 +41,12 @@ final class Courses extends Request implements HasBody, HasRequestPagination, Pa
             id: $course['id'],
             title: $course['title'],
             name: $course['name'],
-            slug: $course['slug']
+            slug: $course['slug'],
+            allowDownloads: $course['allowDownloads'] ?? null,
+            customLogo: $course['customLogo'] ?? null,
+            logoSize: $course['logoSize'] ?? null,
+            presentationCompletionRequired: $course['settings']['presentationCompletionRequired'] ?? null,
+            headerFont: $course['branding']['headerFont'] ?? null
         ), $nodes);
     }
 
@@ -58,6 +63,15 @@ final class Courses extends Request implements HasBody, HasRequestPagination, Pa
         id
         title
         slug
+        allowDownloads
+        customLogo
+        logoSize
+        branding {
+          headerFont
+        }
+        settings {
+          presentationCompletionRequired
+        }
       }
       pageInfo {
         startCursor

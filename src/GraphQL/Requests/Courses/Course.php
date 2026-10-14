@@ -69,6 +69,15 @@ final class Course extends Request implements HasBody, HasRequestPagination, Pag
             'query' => '
         query ThinkificCourseGet($courseId: ID!, $first: Int, $after: String, $lessonsFirst: Int, $lessonsAfter: String) {
   course(id: $courseId) {
+    allowDownloads
+    customLogo
+    logoSize
+    branding {
+      headerFont
+    }
+    settings {
+      presentationCompletionRequired
+    }
     curriculum {
       chapters(first: $first, after: $after) {
         nodes {

@@ -8,6 +8,7 @@ use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Courses\Course;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Courses\Lesson;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Courses\Course as CourseRequest;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Courses\Courses;
+use Saloon\Http\Faking\MockClient;
 use WooNinja\ThinkificSaloon\Tests\GraphQL\GraphQLTestCase;
 
 class CourseServiceTest extends GraphQLTestCase
@@ -223,5 +224,130 @@ class CourseServiceTest extends GraphQLTestCase
         $items = iterator_to_array($this->gql->courses->chapters(101)->items());
 
         $this->assertEmpty($items);
+    }
+
+    // -------------------------------------------------------------------------
+    // course branding / settings (fields added to the refreshed schema)
+    // -------------------------------------------------------------------------
+
+    /**
+     * A site.courses node including the course-level fields added to the
+     * refreshed schema: allowDownloads, customLogo, logoSize, branding and
+     * settings. Kept local to this test — GraphQLTestCase is shared and must not
+     * change (precedent: QuizServiceTest::gqlQuizSubmissionNode()).
+     */
+    private function gqlCourseBrandingNode(array $overrides = []): array
+    {
+        return array_merge([
+            'id'             => '101',
+            'name'           => 'intro-to-php',
+            'slug'           => 'intro-to-php',
+            'title'          => 'Intro to PHP',
+            'allowDownloads' => true,
+            'customLogo'     => 'https://cdn.thinkific.com/courses/intro-logo.png',
+            'logoSize'       => 42,
+            'branding'       => ['headerFont' => 'Inter'],
+            'settings'       => ['presentationCompletionRequired' => true],
+        ], $overrides);
+    }
+
+    public function test_courses_list_maps_branding_and_settings_fields(): void
+    {
+        $this->mockGql([
+            Courses::class => $this->gqlResponse([
+                'site' => ['courses' => $this->gqlConnection([$this->gqlCourseBrandingNode()])],
+            ]),
+        ]);
+
+        $course = iterator_to_array($this->gql->courses->courses()->items())[0];
+
+        $this->assertTrue($course->allowDownloads);
+        $this->assertSame('https://cdn.thinkific.com/courses/intro-logo.png', $course->customLogo);
+        $this->assertSame(42, $course->logoSize);
+        $this->assertSame('Inter', $course->headerFont);
+        $this->assertTrue($course->presentationCompletionRequired);
+    }
+
+    public function test_courses_list_round_trips_download_and_logo_scalars(): void
+    {
+        $node = $this->gqlCourseBrandingNode([
+            'allowDownloads' => false,
+            'customLogo'     => 'https://cdn.thinkific.com/courses/other.png',
+            'logoSize'       => 0,
+        ]);
+
+        $this->mockGql([
+            Courses::class => $this->gqlResponse([
+                'site' => ['courses' => $this->gqlConnection([$node])],
+            ]),
+        ]);
+
+        $course = iterator_to_array($this->gql->courses->courses()->items())[0];
+
+        $this->assertFalse($course->allowDownloads);
+        $this->assertSame('https://cdn.thinkific.com/courses/other.png', $course->customLogo);
+        $this->assertSame(0, $course->logoSize);
+    }
+
+    public function test_courses_list_tolerates_absent_branding_settings_and_nullable_scalars(): void
+    {
+        // Regression: the refreshed schema exposes branding/settings as nullable,
+        // and the API omits them entirely when null. The mapper must not throw
+        // "Trying to access array offset on null" and must hydrate nulls.
+        $node = $this->gqlCourseBrandingNode([
+            'allowDownloads' => null,
+            'customLogo'     => null,
+            'logoSize'       => null,
+        ]);
+        unset($node['branding'], $node['settings']);
+
+        $this->mockGql([
+            Courses::class => $this->gqlResponse([
+                'site' => ['courses' => $this->gqlConnection([$node])],
+            ]),
+        ]);
+
+        $course = iterator_to_array($this->gql->courses->courses()->items())[0];
+
+        $this->assertNull($course->allowDownloads);
+        $this->assertNull($course->customLogo);
+        $this->assertNull($course->logoSize);
+        $this->assertNull($course->headerFont);
+        $this->assertNull($course->presentationCompletionRequired);
+    }
+
+    public function test_single_course_request_selects_new_course_fields(): void
+    {
+        // The single-course request also selects the new fields on its root
+        // course node; the curriculum paginator must still hydrate normally.
+        $this->mockGql([
+            CourseRequest::class => $this->gqlResponse([
+                'course' => [
+                    'allowDownloads' => true,
+                    'customLogo'     => 'https://cdn.thinkific.com/courses/intro-logo.png',
+                    'logoSize'       => 42,
+                    'branding'       => ['headerFont' => 'Inter'],
+                    'settings'       => ['presentationCompletionRequired' => true],
+                    'curriculum'     => ['chapters' => $this->gqlConnection([$this->gqlChapterNode()])],
+                ],
+            ]),
+        ]);
+
+        $items = iterator_to_array($this->gql->courses->chapters(101)->items());
+
+        $this->assertCount(1, $items);
+        $this->assertEquals(10, $items[0]->id);
+
+        MockClient::getGlobal()->assertSent(function (CourseRequest $request) {
+            $query = $request->body()->all()['query'];
+
+            return str_contains($query, 'allowDownloads')
+                && str_contains($query, 'customLogo')
+                && str_contains($query, 'logoSize')
+                && str_contains($query, 'branding')
+                && str_contains($query, 'headerFont')
+                && str_contains($query, 'settings')
+                && str_contains($query, 'presentationCompletionRequired');
+        });
     }
 }
