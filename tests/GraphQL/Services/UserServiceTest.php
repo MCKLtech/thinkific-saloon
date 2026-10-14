@@ -7,6 +7,7 @@ use Saloon\Http\Faking\MockResponse;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Groups\Group;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Users\Avatar;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Users\User;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Users\Assignments;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Users\Get;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Users\GetByEmail;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Users\Groups;
@@ -361,5 +362,45 @@ class UserServiceTest extends GraphQLTestCase
         ]);
 
         $this->assertNull($this->gql->users->find('nobody@example.com'));
+    }
+
+    // -------------------------------------------------------------------------
+    // assignments() — user assignment submissions
+    // -------------------------------------------------------------------------
+
+    public function test_assignments_forwards_course_ids_and_status(): void
+    {
+        $this->mockGql([
+            Assignments::class => $this->gqlResponse([
+                'user' => array_merge($this->gqlUserNode(), [
+                    'assignmentSubmissions' => $this->gqlEdgeConnection([$this->gqlSubmissionNode()]),
+                ]),
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->users->assignments('gid://thinkific/User/1', 100, ['101', '102'], 'PENDING')->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Assignments $request) => $request->body()->all()['variables']['courseIds'] === ['101', '102']
+                && $request->body()->all()['variables']['status'] === 'PENDING'
+        );
+    }
+
+    public function test_assignments_defaults_send_null_course_ids_and_status(): void
+    {
+        $this->mockGql([
+            Assignments::class => $this->gqlResponse([
+                'user' => array_merge($this->gqlUserNode(), [
+                    'assignmentSubmissions' => $this->gqlEdgeConnection([$this->gqlSubmissionNode()]),
+                ]),
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->users->assignments('gid://thinkific/User/1')->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Assignments $request) => $request->body()->all()['variables']['courseIds'] === null
+                && $request->body()->all()['variables']['status'] === null
+        );
     }
 }

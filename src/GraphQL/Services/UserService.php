@@ -125,9 +125,18 @@ class UserService extends Resource
             ->dtoOrFail();
     }
 
-    public function assignments(string $gid, int $per_page = 100): Paginator
+    /**
+     * Return a user's assignment submissions, optionally narrowed server-side.
+     *
+     * @param string      $gid
+     * @param int         $per_page
+     * @param array       $course_ids Restrict to these course ids ([ID!])
+     * @param string|null $status     Restrict to one AssignmentSubmissionStatus
+     * @return Paginator
+     */
+    public function assignments(string $gid, int $per_page = 100, array $course_ids = [], ?string $status = null): Paginator
     {
-        $assignments = new Assignments($gid, $per_page);
+        $assignments = new Assignments($gid, $per_page, $course_ids, $status);
 
         return $assignments->paginate($this->connector);
     }
