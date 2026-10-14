@@ -8,6 +8,7 @@ use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Products\Product;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Users\User;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Certificates\CertificatesForCourse;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Certificates\CertificatesForUser;
+use Saloon\Http\Faking\MockClient;
 use WooNinja\ThinkificSaloon\Tests\GraphQL\GraphQLTestCase;
 
 class CertificateServiceTest extends GraphQLTestCase
@@ -293,5 +294,97 @@ class CertificateServiceTest extends GraphQLTestCase
         $items = iterator_to_array($this->gql->certificates->certificatesByCourse('No Such Course')->items());
 
         $this->assertEmpty($items);
+    }
+
+    // -------------------------------------------------------------------------
+    // filter arguments — courseId (by user) / userId (by course)
+    // -------------------------------------------------------------------------
+
+    public function test_certificates_by_user_email_forwards_course_id(): void
+    {
+        $userByEmail = array_merge(
+            $this->gqlUserMinimal(),
+            ['certificates' => $this->gqlConnection([$this->gqlCertificateNode()])]
+        );
+
+        $this->mockGql([
+            CertificatesForUser::class => $this->gqlResponse(['userByEmail' => $userByEmail]),
+        ]);
+
+        iterator_to_array($this->gql->certificates->certificatesByUserEmail('bob@example.com', 50, 'course_999')->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (CertificatesForUser $request) => $request->body()->all()['variables']['courseId'] === 'course_999'
+        );
+    }
+
+    public function test_certificates_by_user_email_course_id_null_by_default(): void
+    {
+        $userByEmail = array_merge(
+            $this->gqlUserMinimal(),
+            ['certificates' => $this->gqlConnection([$this->gqlCertificateNode()])]
+        );
+
+        $this->mockGql([
+            CertificatesForUser::class => $this->gqlResponse(['userByEmail' => $userByEmail]),
+        ]);
+
+        iterator_to_array($this->gql->certificates->certificatesByUserEmail('bob@example.com')->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (CertificatesForUser $request) => $request->body()->all()['variables']['courseId'] === null
+        );
+    }
+
+    public function test_certificates_for_user_and_course_delegates_course_id(): void
+    {
+        $userByEmail = array_merge(
+            $this->gqlUserMinimal(),
+            ['certificates' => $this->gqlConnection([$this->gqlCertificateNode()])]
+        );
+
+        $this->mockGql([
+            CertificatesForUser::class => $this->gqlResponse(['userByEmail' => $userByEmail]),
+        ]);
+
+        iterator_to_array($this->gql->certificates->certificatesForUserAndCourse('bob@example.com', 'course_999')->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (CertificatesForUser $request) => $request->body()->all()['variables']['courseId'] === 'course_999'
+        );
+    }
+
+    public function test_certificates_by_course_forwards_user_id(): void
+    {
+        $courseNode = $this->gqlCourseWithCertificates([$this->gqlCourseCertificateNode()]);
+
+        $this->mockGql([
+            CertificatesForCourse::class => $this->gqlResponse([
+                'site' => ['courses' => ['nodes' => [$courseNode], 'pageInfo' => $this->gqlPageInfo()]],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->certificates->certificatesByCourse('Intro to PHP', 50, 'gid://thinkific/User/1')->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (CertificatesForCourse $request) => $request->body()->all()['variables']['userId'] === 'gid://thinkific/User/1'
+        );
+    }
+
+    public function test_certificates_by_course_user_id_null_by_default(): void
+    {
+        $courseNode = $this->gqlCourseWithCertificates([$this->gqlCourseCertificateNode()]);
+
+        $this->mockGql([
+            CertificatesForCourse::class => $this->gqlResponse([
+                'site' => ['courses' => ['nodes' => [$courseNode], 'pageInfo' => $this->gqlPageInfo()]],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->certificates->certificatesByCourse('Intro to PHP')->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (CertificatesForCourse $request) => $request->body()->all()['variables']['userId'] === null
+        );
     }
 }

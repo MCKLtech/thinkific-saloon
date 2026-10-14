@@ -28,7 +28,8 @@ final class CertificatesForCourse extends Request implements HasBody, HasRequest
 
     public function __construct(
         private readonly string $courseName,
-        private readonly int    $per_page = 50
+        private readonly int    $per_page = 50,
+        private readonly ?string $user_id = null,
     )
     {
     }
@@ -90,10 +91,11 @@ final class CertificatesForCourse extends Request implements HasBody, HasRequest
             'certificatesFirst' => $this->per_page,
             'certificatesAfter' => $this->after,
             'filter' => ['name' => $this->courseName],
+            'userId' => $this->user_id,
         ];
 
         return [
-            'query' => 'query CourseCertificates($filter: CourseFilter, $certificatesFirst: Int, $certificatesAfter: String) {
+            'query' => 'query CourseCertificates($filter: CourseFilter, $certificatesFirst: Int, $certificatesAfter: String, $userId: ID) {
   site {
     courses(filter: $filter, first: 1) {
       nodes {
@@ -108,7 +110,7 @@ final class CertificatesForCourse extends Request implements HasBody, HasRequest
           slug
           name
         }
-        certificates(first: $certificatesFirst, after: $certificatesAfter) {
+        certificates(first: $certificatesFirst, after: $certificatesAfter, userId: $userId) {
           nodes {
             issuedAt
             id

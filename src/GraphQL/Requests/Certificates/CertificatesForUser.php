@@ -28,7 +28,8 @@ final class CertificatesForUser extends Request implements HasBody, HasRequestPa
 
     public function __construct(
         private readonly string $email,
-        private readonly int    $per_page = 50
+        private readonly int    $per_page = 50,
+        private readonly ?string $course_id = null,
     )
     {
     }
@@ -85,17 +86,18 @@ final class CertificatesForUser extends Request implements HasBody, HasRequestPa
             'email' => $this->email,
             'first' => $this->per_page,
             'after' => $this->after,
+            'courseId' => $this->course_id,
         ];
 
         return [
-            'query' => 'query Certificates($email: EmailAddress!, $first: Int, $after: String) {
+            'query' => 'query Certificates($email: EmailAddress!, $first: Int, $after: String, $courseId: ID) {
   userByEmail(email: $email) {
     id
     firstName
     lastName
     email
     gid
-    certificates(first: $first, after: $after) {
+    certificates(first: $first, after: $after, courseId: $courseId) {
       nodes {
         issuedId
         expiryDate
