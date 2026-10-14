@@ -149,4 +149,38 @@ class GroupServiceTest extends TestCase
 
         $this->assertTrue($response->successful());
     }
+
+    public function test_can_add_analyst_to_groups(): void
+    {
+        $this->mockGlobalRequests([
+            \WooNinja\ThinkificSaloon\Requests\GroupAnalysts\AddGroups::class => MockResponse::make([], 201),
+        ]);
+
+        $response = $this->service->groups->addUserToGroups(1, [10, 20]);
+
+        $this->assertTrue($response->successful());
+
+        \Saloon\Http\Faking\MockClient::getGlobal()->assertSent(
+            fn (\WooNinja\ThinkificSaloon\Requests\GroupAnalysts\AddGroups $request) =>
+                $request->resolveEndpoint() === 'group_analysts/1/groups'
+                && $request->body()->all() === ['group_ids' => [10, 20]]
+        );
+    }
+
+    public function test_can_remove_analyst_from_groups(): void
+    {
+        $this->mockGlobalRequests([
+            \WooNinja\ThinkificSaloon\Requests\GroupAnalysts\RemoveGroup::class => MockResponse::make([], 204),
+        ]);
+
+        $response = $this->service->groups->removeUserFromGroup(1, 10);
+
+        $this->assertTrue($response->successful());
+
+        \Saloon\Http\Faking\MockClient::getGlobal()->assertSent(
+            fn (\WooNinja\ThinkificSaloon\Requests\GroupAnalysts\RemoveGroup $request) =>
+                $request->resolveEndpoint() === 'group_analysts/1/groups/10'
+                && $request->getMethod()->value === 'DELETE'
+        );
+    }
 }

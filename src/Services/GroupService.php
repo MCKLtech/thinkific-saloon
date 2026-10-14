@@ -15,6 +15,8 @@ use WooNinja\ThinkificSaloon\Requests\Groups\Delete;
 use WooNinja\ThinkificSaloon\Requests\Groups\Get;
 use WooNinja\ThinkificSaloon\Requests\Groups\Groups;
 use WooNinja\ThinkificSaloon\Requests\Groups\RemoveAnalyst;
+use WooNinja\ThinkificSaloon\Requests\GroupAnalysts\AddGroups;
+use WooNinja\ThinkificSaloon\Requests\GroupAnalysts\RemoveGroup;
 use WooNinja\ThinkificSaloon\Requests\Users\Users;
 
 class GroupService extends Resource
@@ -177,6 +179,38 @@ class GroupService extends Resource
     {
         return $this->connector
             ->send(new RemoveAnalyst($group_id, $user_id));
+    }
+
+    /**
+     * Add a Group Analyst (user) to one or more groups
+     * @see https://developers.thinkific.com/api/api-documentation/#/Group%20Analysts/addGroupToAnalyst
+     *
+     * @param int $user_id
+     * @param array $group_ids
+     * @return Response
+     * @throws FatalRequestException
+     * @throws RequestException
+     */
+    public function addUserToGroups(int $user_id, array $group_ids): Response
+    {
+        return $this->connector
+            ->send(new AddGroups($user_id, $group_ids));
+    }
+
+    /**
+     * Remove a Group Analyst (user) from a group
+     * @see https://developers.thinkific.com/api/api-documentation/#/Group%20Analysts/removeGroupFromAnalyst
+     *
+     * @param int $user_id
+     * @param int $group_id
+     * @return Response
+     * @throws FatalRequestException
+     * @throws RequestException
+     */
+    public function removeUserFromGroup(int $user_id, int $group_id): Response
+    {
+        return $this->connector
+            ->send(new RemoveGroup($user_id, $group_id));
     }
 
 }
