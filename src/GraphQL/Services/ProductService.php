@@ -3,6 +3,8 @@
 namespace WooNinja\ThinkificSaloon\GraphQL\Services;
 
 use Saloon\PaginationPlugin\Paginator;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Products\Product;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Products\ProductBy;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Products\ProductsWithCertificates;
 
 class ProductService extends Resource
@@ -65,5 +67,22 @@ class ProductService extends Resource
             per_page: $per_page,
             filter: ['productType' => (array) $types],
         );
+    }
+
+    /**
+     * Fetch a single Product by id or by a ProductItemRef.
+     *
+     * Pass either an $id (Product id) or an $item reference
+     * (['id' => .., 'type' => ProductItemType]); both null/empty yields null.
+     *
+     * @param string|null $id
+     * @param array $item ProductItemRefInput fields
+     * @return Product|null
+     */
+    public function by(?string $id = null, array $item = []): ?Product
+    {
+        return $this->connector
+            ->send(new ProductBy($id, $item))
+            ->dto();
     }
 }

@@ -3,6 +3,7 @@
 namespace WooNinja\ThinkificSaloon\Tests\GraphQL\Services;
 
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Products\Product;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Products\ProductBy;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Products\ProductsWithCertificates;
 use Saloon\Http\Faking\MockClient;
 use WooNinja\ThinkificSaloon\Tests\GraphQL\GraphQLTestCase;
@@ -311,5 +312,84 @@ class ProductServiceTest extends GraphQLTestCase
         MockClient::getGlobal()->assertSent(
             fn (ProductsWithCertificates $request) => $request->body()->all()['variables']['first'] === 25
         );
+    }
+
+    // -------------------------------------------------------------------------
+    // by() — single product lookup
+    // -------------------------------------------------------------------------
+
+    public function test_by_id_returns_product_dto(): void
+    {
+        $this->mockGql([
+            ProductBy::class => $this->gqlResponse([
+                'product' => $this->gqlProductWithCertificates(),
+            ]),
+        ]);
+
+        $product = $this->gql->products->by('prod_101');
+
+        $this->assertInstanceOf(Product::class, $product);
+        $this->assertEquals('prod_101', $product->id);
+        $this->assertEquals('Intro to PHP', $product->name);
+        $this->assertEquals('intro-to-php', $product->slug);
+        $this->assertEquals('PUBLISHED', $product->status);
+        $this->assertEquals('101', $product->productable_id);
+        $this->assertEquals('COURSE', $product->productable_type);
+    }
+
+    public function test_by_id_forwards_product_by_input(): void
+    {
+        $this->mockGql([
+            ProductBy::class => $this->gqlResponse([
+                'product' => $this->gqlProductWithCertificates(),
+            ]),
+        ]);
+
+        $this->gql->products->by('prod_101');
+
+        MockClient::getGlobal()->assertSent(function (ProductBy $request) {
+            $body = $request->body()->all();
+
+            return $body['variables']['by'] === ['id' => 'prod_101']
+                && str_contains($body['query'], 'product(by: $by)')
+                && str_contains($body['query'], '$by: ProductByInput');
+        });
+    }
+
+    public function test_by_item_forwards_product_item_ref(): void
+    {
+        $this->mockGql([
+            ProductBy::class => $this->gqlResponse([
+                'product' => $this->gqlProductWithCertificates(),
+            ]),
+        ]);
+
+        $this->gql->products->by(null, ['id' => '101', 'type' => 'COURSE']);
+
+        MockClient::getGlobal()->assertSent(
+            fn (ProductBy $request) => $request->body()->all()['variables']['by'] === ['item' => ['id' => '101', 'type' => 'COURSE']]
+        );
+    }
+
+    public function test_by_sends_null_when_no_arguments(): void
+    {
+        $this->mockGql([
+            ProductBy::class => $this->gqlResponse(['product' => null]),
+        ]);
+
+        $this->gql->products->by();
+
+        MockClient::getGlobal()->assertSent(
+            fn (ProductBy $request) => $request->body()->all()['variables']['by'] === null
+        );
+    }
+
+    public function test_by_returns_null_when_product_missing(): void
+    {
+        $this->mockGql([
+            ProductBy::class => $this->gqlResponse(['product' => null]),
+        ]);
+
+        $this->assertNull($this->gql->products->by('missing'));
     }
 }
