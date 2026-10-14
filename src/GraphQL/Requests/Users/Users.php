@@ -27,6 +27,7 @@ final class Users extends Request implements HasBody, HasRequestPagination, Pagi
     public function __construct(
         private readonly int $per_page = 100,
         private readonly int $custom_fields_per_page = 50,
+        private readonly array $filter = [],
     )
     {
     }
@@ -60,10 +61,12 @@ final class Users extends Request implements HasBody, HasRequestPagination, Pagi
     protected function defaultBody(): array
     {
 
+        $filter = array_filter($this->filter, fn($v) => !is_null($v));
+
         return [
-            'query' => 'query SiteUsers($first: Int, $after: String, $customFieldsFirst: Int) {
+            'query' => 'query SiteUsers($first: Int, $after: String, $customFieldsFirst: Int, $filter: UserFilter) {
   site {
-    users(first: $first, after: $after) {
+    users(first: $first, after: $after, filter: $filter) {
       pageInfo {
             endCursor
             hasNextPage
@@ -105,7 +108,8 @@ final class Users extends Request implements HasBody, HasRequestPagination, Pagi
             'variables' => [
                 'first' => $this->per_page,
                 'after' => $this->after,
-                'customFieldsFirst' => $this->custom_fields_per_page
+                'customFieldsFirst' => $this->custom_fields_per_page,
+                'filter' => empty($filter) ? null : $filter,
             ]
         ];
     }

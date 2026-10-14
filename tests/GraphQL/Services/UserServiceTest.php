@@ -2,6 +2,7 @@
 
 namespace WooNinja\ThinkificSaloon\Tests\GraphQL\Services;
 
+use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Groups\Group;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Users\Avatar;
@@ -236,5 +237,129 @@ class UserServiceTest extends GraphQLTestCase
         $groups = $this->gql->users->groups('gid://thinkific/User/1');
 
         $this->assertEmpty($groups);
+    }
+
+    // -------------------------------------------------------------------------
+    // users() — filter forwarding
+    // -------------------------------------------------------------------------
+
+    public function test_users_forwards_filter_variable(): void
+    {
+        $this->mockGql([
+            Users::class => $this->gqlResponse([
+                'site' => ['users' => $this->gqlEdgeConnection([$this->gqlUserNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->users->users(filter: ['role' => 'SITE_ADMIN'])->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Users $request) => $request->body()->all()['variables']['filter'] === ['role' => 'SITE_ADMIN']
+        );
+    }
+
+    public function test_users_empty_filter_sends_null(): void
+    {
+        $this->mockGql([
+            Users::class => $this->gqlResponse([
+                'site' => ['users' => $this->gqlEdgeConnection([$this->gqlUserNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->users->users()->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Users $request) => $request->body()->all()['variables']['filter'] === null
+        );
+    }
+
+    public function test_users_null_filter_entries_are_dropped(): void
+    {
+        $this->mockGql([
+            Users::class => $this->gqlResponse([
+                'site' => ['users' => $this->gqlEdgeConnection([$this->gqlUserNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->users->users(filter: ['role' => 'STUDENT', 'externalSource' => null])->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Users $request) => $request->body()->all()['variables']['filter'] === ['role' => 'STUDENT']
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // byRole() / inGroup() — filter helpers
+    // -------------------------------------------------------------------------
+
+    public function test_by_role_builds_role_filter(): void
+    {
+        $this->mockGql([
+            Users::class => $this->gqlResponse([
+                'site' => ['users' => $this->gqlEdgeConnection([$this->gqlUserNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->users->byRole('SITE_ADMIN')->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Users $request) => $request->body()->all()['variables']['filter'] === ['role' => 'SITE_ADMIN']
+        );
+    }
+
+    public function test_in_group_builds_group_id_filter(): void
+    {
+        $this->mockGql([
+            Users::class => $this->gqlResponse([
+                'site' => ['users' => $this->gqlEdgeConnection([$this->gqlUserNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->users->inGroup('gid://thinkific/Group/201')->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Users $request) => $request->body()->all()['variables']['filter'] === ['groupId' => ['gid://thinkific/Group/201']]
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // find() — gid vs email routing
+    // -------------------------------------------------------------------------
+
+    public function test_find_routes_gid_to_get(): void
+    {
+        $this->mockGql([
+            Get::class       => $this->gqlResponse(['user' => $this->gqlUserFull()]),
+            GetByEmail::class => $this->gqlResponse(['userByEmail' => $this->gqlUserFull()]),
+        ]);
+
+        $user = $this->gql->users->find('gid://thinkific/User/1');
+
+        $this->assertInstanceOf(User::class, $user);
+        MockClient::getGlobal()->assertSent(Get::class);
+        MockClient::getGlobal()->assertNotSent(GetByEmail::class);
+    }
+
+    public function test_find_routes_email_to_get_by_email(): void
+    {
+        $this->mockGql([
+            Get::class       => $this->gqlResponse(['user' => $this->gqlUserFull()]),
+            GetByEmail::class => $this->gqlResponse(['userByEmail' => $this->gqlUserFull()]),
+        ]);
+
+        $user = $this->gql->users->find('bob@example.com');
+
+        $this->assertInstanceOf(User::class, $user);
+        MockClient::getGlobal()->assertSent(GetByEmail::class);
+        MockClient::getGlobal()->assertNotSent(Get::class);
+    }
+
+    public function test_find_returns_null_on_failure(): void
+    {
+        $this->mockGql([
+            GetByEmail::class => MockResponse::make(body: '{}', status: 500),
+        ]);
+
+        $this->assertNull($this->gql->users->find('nobody@example.com'));
     }
 }

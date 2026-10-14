@@ -38,14 +38,60 @@ class UserService extends Resource
      *
      * @param int $per_page
      * @param int $custom_fields_per_page
+     * @param array $filter
      * @return Paginator
      */
-    public function users(int $per_page = 100, int $custom_fields_per_page = 50): Paginator
+    public function users(int $per_page = 100, int $custom_fields_per_page = 50, array $filter = []): Paginator
     {
-        $users = new Users($per_page, $custom_fields_per_page);
+        $users = new Users($per_page, $custom_fields_per_page, $filter);
 
         return $users->paginate($this->connector);
 
+    }
+
+    /**
+     * Return a list of Users filtered by role
+     *
+     * @param string $role
+     * @param int $per_page
+     * @param int $custom_fields_per_page
+     * @return Paginator
+     */
+    public function byRole(string $role, int $per_page = 100, int $custom_fields_per_page = 50): Paginator
+    {
+        return $this->users($per_page, $custom_fields_per_page, ['role' => $role]);
+    }
+
+    /**
+     * Return a list of Users belonging to a group
+     *
+     * @param string $group_id
+     * @param int $per_page
+     * @param int $custom_fields_per_page
+     * @return Paginator
+     */
+    public function inGroup(string $group_id, int $per_page = 100, int $custom_fields_per_page = 50): Paginator
+    {
+        return $this->users($per_page, $custom_fields_per_page, ['groupId' => [$group_id]]);
+    }
+
+    /**
+     * Find a User by GID or email address, returning null when neither resolves.
+     *
+     * @param string $gid_or_email
+     * @return User|null
+     */
+    public function find(string $gid_or_email): ?User
+    {
+        try {
+            if (str_contains($gid_or_email, 'gid://')) {
+                return $this->get($gid_or_email);
+            }
+
+            return $this->getByEmail($gid_or_email);
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**
