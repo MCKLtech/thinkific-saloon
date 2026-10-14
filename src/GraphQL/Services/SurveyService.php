@@ -47,15 +47,61 @@ class SurveyService extends Resource
      * @param int         $per_page
      * @param int         $user_answers
      * @param string|null $answers_after  userAnswers cursor from a prior SurveyResponse::$answersEndCursor
+     * @param array       $filter         extra SurveySubmissionsFilter keys; userIds is folded in from $user_id unless supplied
      * @return Paginator
      */
-    public function surveysForUser(int $user_id, int $per_page = 10, int $user_answers = 25, ?string $answers_after = null): Paginator
+    public function surveysForUser(int $user_id, int $per_page = 10, int $user_answers = 25, ?string $answers_after = null, array $filter = []): Paginator
     {
-        $userResponses = new UserSurveys($user_id, $per_page, $user_answers, $answers_after);
+        $userResponses = new UserSurveys($user_id, $per_page, $user_answers, $answers_after, $filter);
 
         return $userResponses->paginate($this->connector);
 
     }
 
+    /**
+     * Return a list of Survey Submissions, optionally filtered.
+     *
+     * Unlike surveysForUser() no user is forced, so callers can filter across
+     * courseIds, groupIds, userIds and completedAt (SurveySubmissionsFilter).
+     * The $per_page / $user_answers cost guidance and $answers_after cursor
+     * semantics from surveysForUser() apply here too.
+     *
+     * @param array       $filter         SurveySubmissionsFilter keys as raw GraphQL variables
+     * @param int         $per_page
+     * @param int         $user_answers
+     * @param string|null $answers_after  userAnswers cursor from a prior SurveyResponse::$answersEndCursor
+     * @return Paginator
+     */
+    public function surveySubmissions(array $filter = [], int $per_page = 10, int $user_answers = 25, ?string $answers_after = null): Paginator
+    {
+        $submissions = new UserSurveys(null, $per_page, $user_answers, $answers_after, $filter);
+
+        return $submissions->paginate($this->connector);
+
+    }
+
+    /**
+     * Return a list of Surveys for a given Course name (SurveysFilter courseName).
+     */
+    public function surveysForCourse(string $course_name, int $per_page = 25, int $questions_per_page = 50, int $choices_per_page = 25): Paginator
+    {
+        return $this->surveys($per_page, $questions_per_page, $choices_per_page, ['courseName' => $course_name]);
+    }
+
+    /**
+     * Return Survey Submissions for a given Course ID (SurveySubmissionsFilter courseIds).
+     */
+    public function surveySubmissionsForCourse(string $course_id, int $per_page = 10): Paginator
+    {
+        return $this->surveySubmissions(['courseIds' => [$course_id]], $per_page);
+    }
+
+    /**
+     * Return Survey Submissions completed within a date range (SurveySubmissionsFilter completedAt).
+     */
+    public function surveySubmissionsCompletedBetween(string $from, string $to, int $per_page = 10): Paginator
+    {
+        return $this->surveySubmissions(['completedAt' => ['from' => $from, 'to' => $to]], $per_page);
+    }
 
 }

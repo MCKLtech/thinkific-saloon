@@ -475,4 +475,203 @@ class SurveyServiceTest extends GraphQLTestCase
 
         $this->assertEquals(1, $pages);
     }
+
+    // -------------------------------------------------------------------------
+    // surveySubmissions() — general SurveySubmissionsFilter
+    // -------------------------------------------------------------------------
+
+    public function test_survey_submissions_sends_null_filter_when_empty(): void
+    {
+        $this->mockGql([
+            UserSurveys::class => $this->gqlResponse([
+                'site' => ['surveySubmissions' => $this->gqlConnection([$this->gqlSurveyResponseNode()])],
+            ]),
+        ]);
+
+        $items = iterator_to_array($this->gql->surveys->surveySubmissions()->items());
+
+        $this->assertInstanceOf(SurveyResponse::class, $items[0]);
+
+        MockClient::getGlobal()->assertSent(function (UserSurveys $request) {
+            $body = $request->body()->all();
+
+            return $body['variables']['filter'] === null
+                && str_contains($body['query'], '$filter: SurveySubmissionsFilter')
+                && str_contains($body['query'], 'surveySubmissions(first: $first, after: $after, filter: $filter)');
+        });
+    }
+
+    public function test_survey_submissions_forwards_filter(): void
+    {
+        $this->mockGql([
+            UserSurveys::class => $this->gqlResponse([
+                'site' => ['surveySubmissions' => $this->gqlConnection([$this->gqlSurveyResponseNode()])],
+            ]),
+        ]);
+
+        $filter = [
+            'courseIds'   => ['101', '102'],
+            'groupIds'    => ['201'],
+            'completedAt' => ['from' => '2024-01-01T00:00:00Z', 'to' => '2024-02-01T00:00:00Z'],
+        ];
+
+        iterator_to_array($this->gql->surveys->surveySubmissions($filter)->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (UserSurveys $request) => $request->body()->all()['variables']['filter'] === $filter
+        );
+    }
+
+    public function test_survey_submissions_does_not_force_a_user(): void
+    {
+        $this->mockGql([
+            UserSurveys::class => $this->gqlResponse([
+                'site' => ['surveySubmissions' => $this->gqlConnection([$this->gqlSurveyResponseNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->surveys->surveySubmissions(['courseIds' => ['101']])->items());
+
+        MockClient::getGlobal()->assertSent(function (UserSurveys $request) {
+            $filter = $request->body()->all()['variables']['filter'];
+
+            return $filter === ['courseIds' => ['101']]
+                && ! array_key_exists('userIds', $filter);
+        });
+    }
+
+    public function test_survey_submissions_strips_null_filter_values(): void
+    {
+        $this->mockGql([
+            UserSurveys::class => $this->gqlResponse([
+                'site' => ['surveySubmissions' => $this->gqlConnection([$this->gqlSurveyResponseNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->surveys->surveySubmissions(['courseIds' => null, 'userIds' => ['9']])->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (UserSurveys $request) => $request->body()->all()['variables']['filter'] === ['userIds' => ['9']]
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // surveysForUser() — user id folds into userIds
+    // -------------------------------------------------------------------------
+
+    public function test_surveys_for_user_folds_user_id_into_user_ids(): void
+    {
+        $this->mockGql([
+            UserSurveys::class => $this->gqlResponse([
+                'site' => ['surveySubmissions' => $this->gqlConnection([$this->gqlSurveyResponseNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->surveys->surveysForUser(42)->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (UserSurveys $request) => $request->body()->all()['variables']['filter'] === ['userIds' => ['42']]
+        );
+    }
+
+    public function test_surveys_for_user_respects_supplied_user_ids(): void
+    {
+        $this->mockGql([
+            UserSurveys::class => $this->gqlResponse([
+                'site' => ['surveySubmissions' => $this->gqlConnection([$this->gqlSurveyResponseNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->surveys->surveysForUser(42, filter: ['userIds' => ['9']])->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (UserSurveys $request) => $request->body()->all()['variables']['filter'] === ['userIds' => ['9']]
+        );
+    }
+
+    public function test_surveys_for_user_merges_extra_filter_keys(): void
+    {
+        $this->mockGql([
+            UserSurveys::class => $this->gqlResponse([
+                'site' => ['surveySubmissions' => $this->gqlConnection([$this->gqlSurveyResponseNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->surveys->surveysForUser(42, filter: ['courseIds' => ['101']])->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (UserSurveys $request) => $request->body()->all()['variables']['filter'] === [
+                'courseIds' => ['101'],
+                'userIds'   => ['42'],
+            ]
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // Helper methods build the expected filters
+    // -------------------------------------------------------------------------
+
+    public function test_surveys_for_course_builds_course_name_filter(): void
+    {
+        $this->mockGql([
+            Surveys::class => $this->gqlResponse([
+                'site' => ['surveys' => $this->gqlConnection([$this->gqlSurveyNode()])],
+            ]),
+        ]);
+
+        $items = iterator_to_array($this->gql->surveys->surveysForCourse('Intro to PHP')->items());
+
+        $this->assertInstanceOf(Survey::class, $items[0]);
+
+        MockClient::getGlobal()->assertSent(
+            fn (Surveys $request) => $request->body()->all()['variables']['filter'] === ['courseName' => 'Intro to PHP']
+        );
+    }
+
+    public function test_survey_submissions_for_course_builds_course_ids_filter(): void
+    {
+        $this->mockGql([
+            UserSurveys::class => $this->gqlResponse([
+                'site' => ['surveySubmissions' => $this->gqlConnection([$this->gqlSurveyResponseNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->surveys->surveySubmissionsForCourse('101')->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (UserSurveys $request) => $request->body()->all()['variables']['filter'] === ['courseIds' => ['101']]
+        );
+    }
+
+    public function test_survey_submissions_completed_between_builds_completed_at_filter(): void
+    {
+        $this->mockGql([
+            UserSurveys::class => $this->gqlResponse([
+                'site' => ['surveySubmissions' => $this->gqlConnection([$this->gqlSurveyResponseNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->surveys->surveySubmissionsCompletedBetween('2024-01-01T00:00:00Z', '2024-02-01T00:00:00Z')->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (UserSurveys $request) => $request->body()->all()['variables']['filter'] === [
+                'completedAt' => ['from' => '2024-01-01T00:00:00Z', 'to' => '2024-02-01T00:00:00Z'],
+            ]
+        );
+    }
+
+    public function test_survey_submissions_helpers_are_backward_compatible_positionally(): void
+    {
+        $this->mockGql([
+            UserSurveys::class => $this->gqlResponse([
+                'site' => ['surveySubmissions' => $this->gqlConnection([$this->gqlSurveyResponseNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->surveys->surveySubmissionsForCourse('101', 5)->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (UserSurveys $request) => $request->body()->all()['variables']['first'] === 5
+        );
+    }
 }

@@ -28,10 +28,11 @@ final class UserSurveys extends Request implements HasBody, HasRequestPagination
     public ?string $after = null;
 
     public function __construct(
-        private readonly int $user_id,
+        private readonly ?int $user_id = null,
         private readonly int $per_page = 10,
         private readonly int $user_answers = 25,
         private readonly ?string $answers_after = null,
+        private readonly array $filter = [],
     )
     {
     }
@@ -75,6 +76,12 @@ final class UserSurveys extends Request implements HasBody, HasRequestPagination
 
     protected function defaultBody(): array
     {
+        $filter = array_filter($this->filter, fn ($v) => ! is_null($v));
+
+        if (! is_null($this->user_id) && ! array_key_exists('userIds', $filter)) {
+            $filter['userIds'] = [(string) $this->user_id];
+        }
+
         return [
             'query' => 'query UserSurveySubmissions($first: Int, $after: String, $filter: SurveySubmissionsFilter, $userAnswersFirst2: Int, $answersAfter: String) {
   site {
@@ -122,9 +129,7 @@ final class UserSurveys extends Request implements HasBody, HasRequestPagination
             'variables' => [
                 'first' => $this->per_page,
                 'after' => $this->after,
-                'filter' => [
-                    'userIds' => $this->user_id
-                ],
+                'filter' => empty($filter) ? null : $filter,
                 'userAnswersFirst2' => $this->user_answers,
                 'answersAfter' => $this->answers_after,
             ]
