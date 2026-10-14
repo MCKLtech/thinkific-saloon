@@ -84,6 +84,12 @@ class AssignmentService extends Resource
     /**
      * Return the full submission history for a user's submission of an assignment
      *
+     * Note the id forms, which differ from the rest of the SDK:
+     *  - $assignment_id is the AssignmentContent id (the assignment's own id),
+     *    NOT an AssignmentSubmission id.
+     *  - $user_id is the NUMERIC user id (e.g. "217810363"), NOT the User gid.
+     * Passing a gid here returns a server-side error.
+     *
      * @param string $assignment_id
      * @param string $user_id
      * @return AssignmentSubmissionHistory
