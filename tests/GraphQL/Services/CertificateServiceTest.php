@@ -33,8 +33,29 @@ class CertificateServiceTest extends GraphQLTestCase
         $this->assertCount(1, $items);
         $this->assertInstanceOf(Certificate::class, $items[0]);
         $this->assertEquals('cert_1', $items[0]->id);
+        $this->assertIsString($items[0]->credential_id);
         $this->assertEquals('CRED-001', $items[0]->credential_id);
         $this->assertEquals('https://example.com/cert.pdf', $items[0]->pdf_download_path);
+    }
+
+    public function test_certificates_by_user_email_credential_id_round_trips_issued_id(): void
+    {
+        // CertificateRecord.issuedId is now ID! (non-null): the DTO must surface it
+        // as a non-null string, not a nullable one.
+        $certNode = $this->gqlCertificateNode(['issuedId' => 'CRED-USER-42']);
+        $userByEmail = array_merge(
+            $this->gqlUserMinimal(),
+            ['certificates' => $this->gqlConnection([$certNode])]
+        );
+
+        $this->mockGql([
+            CertificatesForUser::class => $this->gqlResponse(['userByEmail' => $userByEmail]),
+        ]);
+
+        $items = iterator_to_array($this->gql->certificates->certificatesByUserEmail('bob@example.com')->items());
+
+        $this->assertIsString($items[0]->credential_id);
+        $this->assertSame('CRED-USER-42', $items[0]->credential_id);
     }
 
     public function test_certificates_by_user_email_user_is_hoisted_and_shared(): void
@@ -195,6 +216,26 @@ class CertificateServiceTest extends GraphQLTestCase
         $this->assertCount(1, $items);
         $this->assertInstanceOf(Certificate::class, $items[0]);
         $this->assertEquals('cert_1', $items[0]->id);
+    }
+
+    public function test_certificates_for_course_credential_id_round_trips_issued_id(): void
+    {
+        // CertificateRecord.issuedId is now ID! (non-null): the DTO must surface it
+        // as a non-null string, not a nullable one.
+        $courseNode = $this->gqlCourseWithCertificates([
+            $this->gqlCourseCertificateNode(['issuedId' => 'CRED-COURSE-7']),
+        ]);
+
+        $this->mockGql([
+            CertificatesForCourse::class => $this->gqlResponse([
+                'site' => ['courses' => ['nodes' => [$courseNode], 'pageInfo' => $this->gqlPageInfo()]],
+            ]),
+        ]);
+
+        $items = iterator_to_array($this->gql->certificates->certificatesByCourse('Intro to PHP')->items());
+
+        $this->assertIsString($items[0]->credential_id);
+        $this->assertSame('CRED-COURSE-7', $items[0]->credential_id);
     }
 
     public function test_certificates_for_course_course_is_hoisted_and_shared(): void
