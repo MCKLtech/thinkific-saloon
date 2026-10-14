@@ -59,7 +59,7 @@ final class CertificatesForUser extends Request implements HasBody, HasRequestPa
 
         return array_map(fn($certificate) => new Certificate(
             id: $certificate['id'],
-            credential_id: $certificate['issuedId'],
+            credential_id: $certificate['issuedId'] ?? null,
             pdf_download_path: $certificate['pdfDownloadPath'],
             issued_at: !empty($certificate['issuedAt']) ? Carbon::parse($certificate['issuedAt']) : null,
             expiry_date: isset($certificate['expiryDate']) ? Carbon::parse($certificate['expiryDate']) : null,

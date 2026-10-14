@@ -41,8 +41,8 @@ class CertificateServiceTest extends GraphQLTestCase
 
     public function test_certificates_by_user_email_credential_id_round_trips_issued_id(): void
     {
-        // CertificateRecord.issuedId is now ID! (non-null): the DTO must surface it
-        // as a non-null string, not a nullable one.
+        // issuedId is non-null in the schema, but the DTO keeps it nullable
+        // defensively; a present value surfaces as a string.
         $certNode = $this->gqlCertificateNode(['issuedId' => 'CRED-USER-42']);
         $userByEmail = array_merge(
             $this->gqlUserMinimal(),
@@ -221,8 +221,8 @@ class CertificateServiceTest extends GraphQLTestCase
 
     public function test_certificates_for_course_credential_id_round_trips_issued_id(): void
     {
-        // CertificateRecord.issuedId is now ID! (non-null): the DTO must surface it
-        // as a non-null string, not a nullable one.
+        // issuedId is non-null in the schema, but the DTO keeps it nullable
+        // defensively; a present value surfaces as a string.
         $courseNode = $this->gqlCourseWithCertificates([
             $this->gqlCourseCertificateNode(['issuedId' => 'CRED-COURSE-7']),
         ]);
@@ -386,5 +386,27 @@ class CertificateServiceTest extends GraphQLTestCase
         MockClient::getGlobal()->assertSent(
             fn (CertificatesForCourse $request) => $request->body()->all()['variables']['userId'] === null
         );
+    }
+
+    public function test_credential_id_is_null_when_issued_id_absent(): void
+    {
+        // issuedId is ID! in the schema, but I kept the DTO nullable defensively:
+        // a missing value must not crash hydration.
+        $certNode = $this->gqlCertificateNode();
+        unset($certNode['issuedId']);
+
+        $userByEmail = array_merge(
+            $this->gqlUserMinimal(),
+            ['certificates' => $this->gqlConnection([$certNode])]
+        );
+
+        $this->mockGql([
+            CertificatesForUser::class => $this->gqlResponse(['userByEmail' => $userByEmail]),
+        ]);
+
+        $items = iterator_to_array($this->gql->certificates->certificatesByUserEmail('bob@example.com')->items());
+
+        $this->assertCount(1, $items);
+        $this->assertNull($items[0]->credential_id);
     }
 }
