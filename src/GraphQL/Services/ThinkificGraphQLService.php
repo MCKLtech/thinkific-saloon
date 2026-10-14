@@ -27,6 +27,7 @@ final class ThinkificGraphQLService implements Thinkific, LMSServiceInterface
     public CertificateService $certificates;
     public ProductService $products;
     public QuizService $quizzes;
+    public CommunityService $community;
 
     public function __construct(string $token, ?string $subdomain = null)
     {
@@ -53,6 +54,7 @@ final class ThinkificGraphQLService implements Thinkific, LMSServiceInterface
 
         $this->products = new ProductService($this);
         $this->quizzes = new QuizService($this);
+        $this->community = new CommunityService($this);
     }
 
     /**

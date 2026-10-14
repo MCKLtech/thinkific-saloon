@@ -402,6 +402,91 @@ abstract class GraphQLTestCase extends TestCase
         ], $overrides);
     }
 
+    protected function gqlCommunityNode(array $overrides = []): array
+    {
+        return array_merge([
+            'id'           => 'com_1',
+            'name'         => 'General',
+            'slug'         => 'general',
+            'description'  => 'The main community',
+            'published'    => true,
+            'accessType'   => 'PUBLIC',
+            'primaryColor' => '#123456',
+            'font'         => 'Inter',
+        ], $overrides);
+    }
+
+    protected function gqlSpaceNode(array $overrides = []): array
+    {
+        return array_merge([
+            'id'          => 'space_1',
+            'name'        => 'Announcements',
+            'description' => 'News and updates',
+            'isPrivate'   => false,
+            'readOnly'    => true,
+            'iconName'    => 'megaphone',
+        ], $overrides);
+    }
+
+    protected function gqlAttachmentNode(array $overrides = []): array
+    {
+        return array_merge([
+            'id'      => 'att_1',
+            'name'    => 'notes.pdf',
+            'url'     => 'https://example.com/files/notes.pdf',
+            'altText' => 'Lecture notes',
+            'rawSize' => 2048,
+        ], $overrides);
+    }
+
+    /**
+     * A Post node as returned by the community post list and single-post
+     * queries. Includes the author, a bounded attachments connection and a
+     * replies connection (present only on the single-post query); callers can
+     * unset keys for the light reply shape or the no-replies list shape.
+     */
+    protected function gqlPostNode(array $overrides = []): array
+    {
+        return array_merge([
+            'id'                => 'post_1',
+            'title'             => 'Welcome',
+            'content'           => 'Hello community',
+            'type'              => 'DISCUSSION',
+            'depth'             => 0,
+            'replyCount'        => 1,
+            'createdAt'         => '2024-03-01T09:00:00Z',
+            'updatedAt'         => '2024-03-01T10:00:00Z',
+            'editedAt'          => null,
+            'lastInteractionAt' => '2024-03-02T08:00:00Z',
+            'pinnedAt'          => null,
+            'author'            => $this->gqlUserMinimal(),
+            'attachments'       => $this->gqlConnection([$this->gqlAttachmentNode()]),
+            'replies'           => $this->gqlConnection([$this->gqlReplyNode()]),
+        ], $overrides);
+    }
+
+    /**
+     * A light reply node - the shape selected inside a Post.replies connection:
+     * no attachments and no nested replies.
+     */
+    protected function gqlReplyNode(array $overrides = []): array
+    {
+        return array_merge([
+            'id'                => 'reply_1',
+            'title'             => 'Re: Welcome',
+            'content'           => 'Thanks for sharing',
+            'type'              => 'DISCUSSION',
+            'depth'             => 1,
+            'replyCount'        => 0,
+            'createdAt'         => '2024-03-01T11:00:00Z',
+            'updatedAt'         => '2024-03-01T11:00:00Z',
+            'editedAt'          => null,
+            'lastInteractionAt' => '2024-03-01T11:00:00Z',
+            'pinnedAt'          => null,
+            'author'            => $this->gqlUserMinimal(),
+        ], $overrides);
+    }
+
     // -------------------------------------------------------------------------
     // Mock registration helper
     // -------------------------------------------------------------------------

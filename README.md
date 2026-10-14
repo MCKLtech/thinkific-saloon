@@ -164,6 +164,39 @@ limit is the 2000-points/minute budget, so size the nested pages to your needs. 
 drained:** a question with `hasMoreChoices = true` is surfaced on the DTO (with `choicesEndCursor`) for
 the caller to treat as incomplete.
 
+### Community
+
+`community` is a **read-only** resource for exporting community posts and their replies:
+`communities()`, `community($id)`, `spaces($community_id)`, `posts($community_id, ...)`,
+`spacePosts($space_id, ...)`, `post($id)`, `replies($post_id, ...)`, `thread($post_id, ...)` and
+`postsWithReplies($community_id, ...)`. There are no write operations.
+
+Communities exist at `Site.communities` (there is no top-level list), and the post list queries
+deliberately do **not** nest replies. Nesting a connection inside a paginated connection multiplies
+cost, and Thinkific rejects any single request costing more than 1000 points (budget: 2000
+points/minute), so replies are fetched separately per post:
+
+```php
+/* Posts for a community (no replies; attachments bounded by $attachments_per_page) */
+foreach ($client->community->posts('com_1', orderBy: ['field' => 'CREATED_AT', 'direction' => 'ASC'])->items() as $post) {
+    // ...
+}
+
+/* One post with its first reply page ($post->hasMoreReplies / $post->repliesEndCursor flag overflow) */
+$post = $client->community->post('post_1');
+
+/* Recursively drain a post's reply tree, depth-first, up to $max_depth */
+$thread = $client->community->thread('post_1', per_page: 25, max_depth: 3);
+
+/* Heavy export: every community post keyed by id, each with its thread attached */
+$index = $client->community->postsWithReplies('com_1');
+```
+
+**Cost caveat:** `thread()` issues one request per post node plus one per truncated reply page and
+`postsWithReplies()` runs a full `thread()` walk for every post, so both are request-heavy against
+the per-minute budget — size `per_page` / `replies_per_page` / `max_depth` to the budget and run
+large exports as a background job.
+
 ## Support, Issues & Bugs
 
 This library is unofficial and is not endorsed or supported by Thinkific.

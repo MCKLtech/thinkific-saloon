@@ -1,0 +1,603 @@
+<?php
+
+namespace WooNinja\ThinkificSaloon\Tests\GraphQL\Services;
+
+use Carbon\Carbon;
+use Saloon\Http\Faking\MockClient;
+use Saloon\Http\PendingRequest;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Community\Attachment;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Community\Community as CommunityDto;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Community\Post as PostDto;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Community\Space;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Users\User;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Communities;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Community as CommunityRequest;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Post as PostRequest;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Posts;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Replies;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\SpacePosts;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Spaces;
+use WooNinja\ThinkificSaloon\Tests\GraphQL\GraphQLTestCase;
+
+class CommunityServiceTest extends GraphQLTestCase
+{
+    // -------------------------------------------------------------------------
+    // communities()
+    // -------------------------------------------------------------------------
+
+    public function test_communities_returns_dtos(): void
+    {
+        $this->mockGql([
+            Communities::class => $this->gqlResponse([
+                'site' => ['communities' => $this->gqlConnection([
+                    $this->gqlCommunityNode(['id' => 'com_1', 'name' => 'General', 'slug' => 'general']),
+                    $this->gqlCommunityNode(['id' => 'com_2', 'name' => 'Study', 'slug' => 'study']),
+                ])],
+            ]),
+        ]);
+
+        $items = iterator_to_array($this->gql->community->communities()->items());
+
+        $this->assertCount(2, $items);
+        $this->assertInstanceOf(CommunityDto::class, $items[0]);
+        $this->assertEquals('com_1', $items[0]->id);
+        $this->assertEquals('General', $items[0]->name);
+        $this->assertEquals('general', $items[0]->slug);
+        $this->assertEquals('com_2', $items[1]->id);
+    }
+
+    public function test_communities_empty_connection_returns_empty(): void
+    {
+        $this->mockGql([
+            Communities::class => $this->gqlResponse([
+                'site' => ['communities' => $this->gqlConnection([])],
+            ]),
+        ]);
+
+        $items = iterator_to_array($this->gql->community->communities()->items());
+
+        $this->assertSame([], $items);
+    }
+
+    public function test_communities_terminates_at_last_page(): void
+    {
+        $this->mockGql([
+            Communities::class => $this->gqlResponse([
+                'site' => ['communities' => $this->gqlConnection([$this->gqlCommunityNode()], hasNextPage: false)],
+            ]),
+        ]);
+
+        $pages = 0;
+        foreach ($this->gql->community->communities() as $_page) {
+            $pages++;
+        }
+
+        $this->assertEquals(1, $pages);
+    }
+
+    public function test_communities_nullable_fields_default_when_absent(): void
+    {
+        $node = [
+            'id'   => 'com_min',
+            'name' => 'Minimal',
+            'slug' => 'minimal',
+        ];
+
+        $this->mockGql([
+            Communities::class => $this->gqlResponse([
+                'site' => ['communities' => $this->gqlConnection([$node])],
+            ]),
+        ]);
+
+        $community = iterator_to_array($this->gql->community->communities()->items())[0];
+
+        $this->assertNull($community->description);
+        $this->assertNull($community->published);
+        $this->assertNull($community->accessType);
+    }
+
+    // -------------------------------------------------------------------------
+    // community()
+    // -------------------------------------------------------------------------
+
+    public function test_community_returns_single_dto(): void
+    {
+        $this->mockGql([
+            CommunityRequest::class => $this->gqlResponse([
+                'community' => $this->gqlCommunityNode(['id' => 'com_9', 'name' => 'Design']),
+            ]),
+        ]);
+
+        $community = $this->gql->community->community('com_9');
+
+        $this->assertInstanceOf(CommunityDto::class, $community);
+        $this->assertEquals('com_9', $community->id);
+        $this->assertEquals('Design', $community->name);
+        $this->assertEquals('general', $community->slug);
+    }
+
+    // -------------------------------------------------------------------------
+    // spaces()
+    // -------------------------------------------------------------------------
+
+    public function test_spaces_returns_dtos(): void
+    {
+        $this->mockGql([
+            Spaces::class => $this->gqlResponse([
+                'community' => ['spaces' => $this->gqlConnection([
+                    $this->gqlSpaceNode(['id' => 'space_1', 'name' => 'Announcements']),
+                    $this->gqlSpaceNode(['id' => 'space_2', 'name' => 'Support', 'readOnly' => false]),
+                ])],
+            ]),
+        ]);
+
+        $items = iterator_to_array($this->gql->community->spaces('com_1')->items());
+
+        $this->assertCount(2, $items);
+        $this->assertInstanceOf(Space::class, $items[0]);
+        $this->assertEquals('space_1', $items[0]->id);
+        $this->assertEquals('Announcements', $items[0]->name);
+        $this->assertTrue($items[0]->readOnly);
+        $this->assertFalse($items[1]->readOnly);
+    }
+
+    public function test_spaces_empty_connection_returns_empty(): void
+    {
+        $this->mockGql([
+            Spaces::class => $this->gqlResponse([
+                'community' => ['spaces' => $this->gqlConnection([])],
+            ]),
+        ]);
+
+        $items = iterator_to_array($this->gql->community->spaces('com_1')->items());
+
+        $this->assertSame([], $items);
+    }
+
+    // -------------------------------------------------------------------------
+    // posts()
+    // -------------------------------------------------------------------------
+
+    public function test_posts_returns_post_dtos_with_author_and_attachments(): void
+    {
+        $this->mockGql([
+            Posts::class => $this->gqlResponse([
+                'community' => ['posts' => $this->gqlConnection([$this->gqlPostNode()])],
+            ]),
+        ]);
+
+        $items = iterator_to_array($this->gql->community->posts('com_1')->items());
+
+        $this->assertCount(1, $items);
+        $this->assertInstanceOf(PostDto::class, $items[0]);
+        $this->assertEquals('post_1', $items[0]->id);
+        $this->assertEquals('Welcome', $items[0]->title);
+        $this->assertSame(1, $items[0]->replyCount);
+        $this->assertInstanceOf(User::class, $items[0]->author);
+        $this->assertEquals('bob@example.com', $items[0]->author->email);
+        $this->assertCount(1, $items[0]->attachments);
+        $this->assertInstanceOf(Attachment::class, $items[0]->attachments[0]);
+        $this->assertEquals('att_1', $items[0]->attachments[0]->id);
+        $this->assertSame(2048, $items[0]->attachments[0]->rawSize);
+        $this->assertInstanceOf(Carbon::class, $items[0]->createdAt);
+        $this->assertSame('2024-03-01', $items[0]->createdAt->toDateString());
+    }
+
+    public function test_posts_query_does_not_select_nested_replies(): void
+    {
+        $body = (new Posts('com_1'))->body()->all();
+
+        $this->assertStringNotContainsString('replies', $body['query']);
+        $this->assertStringContainsString('community(id: $communityId)', $body['query']);
+        $this->assertStringContainsString('posts(first: $first, after: $after, filter: $filter, orderBy: $orderBy)', $body['query']);
+    }
+
+    public function test_posts_maps_nullable_fields_without_throwing(): void
+    {
+        // author, content and timestamps are all nullable / may be unselected.
+        $node = ['id' => 'post_bare', 'replyCount' => 0];
+
+        $this->mockGql([
+            Posts::class => $this->gqlResponse([
+                'community' => ['posts' => $this->gqlConnection([$node])],
+            ]),
+        ]);
+
+        $post = iterator_to_array($this->gql->community->posts('com_1')->items())[0];
+
+        $this->assertSame('post_bare', $post->id);
+        $this->assertNull($post->title);
+        $this->assertNull($post->content);
+        $this->assertNull($post->author);
+        $this->assertNull($post->createdAt);
+        $this->assertSame(0, $post->depth);
+        $this->assertSame([], $post->attachments);
+        $this->assertSame([], $post->replies);
+        $this->assertFalse($post->hasMoreReplies);
+    }
+
+    public function test_posts_passes_filter_and_order_by_variables(): void
+    {
+        $this->mockGql([
+            Posts::class => $this->gqlResponse([
+                'community' => ['posts' => $this->gqlConnection([$this->gqlPostNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->community->posts(
+            'com_1',
+            filter: ['pinned' => true],
+            orderBy: ['field' => 'CREATED_AT', 'direction' => 'ASC'],
+        )->items());
+
+        MockClient::getGlobal()->assertSent(function (Posts $request) {
+            $vars = $request->body()->all()['variables'];
+
+            return $vars['filter'] === ['pinned' => true]
+                && $vars['orderBy'] === ['field' => 'CREATED_AT', 'direction' => 'ASC'];
+        });
+    }
+
+    public function test_posts_sends_null_filter_and_order_by_by_default(): void
+    {
+        $this->mockGql([
+            Posts::class => $this->gqlResponse([
+                'community' => ['posts' => $this->gqlConnection([$this->gqlPostNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->community->posts('com_1')->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Posts $request) => $request->body()->all()['variables']['filter'] === null
+                && $request->body()->all()['variables']['orderBy'] === null
+        );
+    }
+
+    public function test_posts_paginates_with_next_after_cursor(): void
+    {
+        $mock = function (PendingRequest $pending) {
+            $after = $pending->body()->all()['variables']['after'];
+
+            if ($after === null) {
+                return $this->gqlResponse([
+                    'community' => ['posts' => $this->gqlConnection(
+                        [$this->gqlPostNode(['id' => 'p1'])],
+                        hasNextPage: true,
+                        endCursor: 'cursor_2',
+                    )],
+                ]);
+            }
+
+            return $this->gqlResponse([
+                'community' => ['posts' => $this->gqlConnection([$this->gqlPostNode(['id' => 'p2'])], hasNextPage: false)],
+            ]);
+        };
+
+        $this->mockGql([Posts::class => $mock]);
+
+        $pages = 0;
+        $ids   = [];
+        foreach ($this->gql->community->posts('com_1') as $response) {
+            $pages++;
+            foreach ($response->dto() as $post) {
+                $ids[] = $post->id;
+            }
+        }
+
+        $this->assertSame(2, $pages);
+        $this->assertSame(['p1', 'p2'], $ids);
+        MockClient::getGlobal()->assertSent(
+            fn (Posts $request) => $request->body()->all()['variables']['after'] === 'cursor_2'
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // spacePosts()
+    // -------------------------------------------------------------------------
+
+    public function test_space_posts_returns_dtos_rooted_at_space(): void
+    {
+        $this->mockGql([
+            SpacePosts::class => $this->gqlResponse([
+                'space' => ['posts' => $this->gqlConnection([$this->gqlPostNode(['id' => 'sp_1'])])],
+            ]),
+        ]);
+
+        $items = iterator_to_array($this->gql->community->spacePosts('space_1')->items());
+
+        $this->assertCount(1, $items);
+        $this->assertEquals('sp_1', $items[0]->id);
+
+        $body = (new SpacePosts('space_1'))->body()->all();
+        $this->assertStringContainsString('space(id: $spaceId)', $body['query']);
+        $this->assertStringNotContainsString('replies', $body['query']);
+    }
+
+    // -------------------------------------------------------------------------
+    // post()
+    // -------------------------------------------------------------------------
+
+    public function test_post_returns_single_dto_with_replies(): void
+    {
+        $node = $this->gqlPostNode([
+            'replies' => [
+                'pageInfo' => ['hasNextPage' => true, 'endCursor' => 'reply_cursor_2'],
+                'nodes'    => [$this->gqlReplyNode(['id' => 'reply_1'])],
+            ],
+        ]);
+
+        $this->mockGql([
+            PostRequest::class => $this->gqlResponse(['post' => $node]),
+        ]);
+
+        $post = $this->gql->community->post('post_1');
+
+        $this->assertInstanceOf(PostDto::class, $post);
+        $this->assertEquals('post_1', $post->id);
+        $this->assertCount(1, $post->replies);
+        $this->assertInstanceOf(PostDto::class, $post->replies[0]);
+        $this->assertEquals('reply_1', $post->replies[0]->id);
+        $this->assertTrue($post->hasMoreReplies);
+        $this->assertEquals('reply_cursor_2', $post->repliesEndCursor);
+    }
+
+    public function test_post_query_selects_light_reply_fields_only(): void
+    {
+        $body = (new PostRequest('post_1'))->body()->all();
+
+        $this->assertStringContainsString('replies(first: $repliesFirst, after: $repliesAfter, orderBy: $orderBy)', $body['query']);
+        // The reply sub-selection must not nest attachments inside replies.
+        $this->assertSame(1, substr_count($body['query'], 'attachments('));
+    }
+
+    public function test_post_handles_missing_author_and_content(): void
+    {
+        $this->mockGql([
+            PostRequest::class => $this->gqlResponse([
+                'post' => ['id' => 'post_bare', 'replyCount' => 0],
+            ]),
+        ]);
+
+        $post = $this->gql->community->post('post_bare');
+
+        $this->assertSame('post_bare', $post->id);
+        $this->assertNull($post->author);
+        $this->assertNull($post->content);
+        $this->assertSame([], $post->replies);
+        $this->assertFalse($post->hasMoreReplies);
+        $this->assertNull($post->repliesEndCursor);
+    }
+
+    // -------------------------------------------------------------------------
+    // replies()
+    // -------------------------------------------------------------------------
+
+    public function test_replies_pages_through_a_posts_replies(): void
+    {
+        $mock = function (PendingRequest $pending) {
+            $after = $pending->body()->all()['variables']['after'];
+
+            if ($after === null) {
+                return $this->gqlResponse([
+                    'post' => ['replies' => $this->gqlConnection(
+                        [$this->gqlReplyNode(['id' => 'r1'])],
+                        hasNextPage: true,
+                        endCursor: 'rc_2',
+                    )],
+                ]);
+            }
+
+            return $this->gqlResponse([
+                'post' => ['replies' => $this->gqlConnection([$this->gqlReplyNode(['id' => 'r2'])], hasNextPage: false)],
+            ]);
+        };
+
+        $this->mockGql([Replies::class => $mock]);
+
+        $ids = [];
+        $pages = 0;
+        foreach ($this->gql->community->replies('post_1') as $response) {
+            $pages++;
+            foreach ($response->dto() as $reply) {
+                $ids[] = $reply->id;
+            }
+        }
+
+        $this->assertSame(2, $pages);
+        $this->assertSame(['r1', 'r2'], $ids);
+    }
+
+    public function test_replies_empty_connection_returns_empty(): void
+    {
+        $this->mockGql([
+            Replies::class => $this->gqlResponse([
+                'post' => ['replies' => $this->gqlConnection([])],
+            ]),
+        ]);
+
+        $items = iterator_to_array($this->gql->community->replies('post_1')->items());
+
+        $this->assertSame([], $items);
+    }
+
+    // -------------------------------------------------------------------------
+    // thread()
+    // -------------------------------------------------------------------------
+
+    public function test_thread_merges_reply_pages_and_recurses_by_depth(): void
+    {
+        $mock = function (PendingRequest $pending) {
+            $vars = $pending->body()->all()['variables'];
+            $postId = $vars['postId'] ?? null;
+            $after  = $vars['after'];
+
+            if ($postId === 'post_1') {
+                if ($after === null) {
+                    return $this->gqlResponse([
+                        'post' => ['replies' => $this->gqlConnection(
+                            [$this->gqlReplyNode(['id' => 'reply_1', 'depth' => 1, 'replyCount' => 1])],
+                            hasNextPage: true,
+                            endCursor: 'rc_2',
+                        )],
+                    ]);
+                }
+
+                return $this->gqlResponse([
+                    'post' => ['replies' => $this->gqlConnection([$this->gqlReplyNode(['id' => 'reply_2', 'depth' => 1, 'replyCount' => 0])], hasNextPage: false)],
+                ]);
+            }
+
+            if ($postId === 'reply_1') {
+                return $this->gqlResponse([
+                    'post' => ['replies' => $this->gqlConnection([$this->gqlReplyNode(['id' => 'reply_1a', 'depth' => 2, 'replyCount' => 0])], hasNextPage: false)],
+                ]);
+            }
+
+            return $this->gqlResponse([
+                'post' => ['replies' => $this->gqlConnection([])],
+            ]);
+        };
+
+        $this->mockGql([
+            PostRequest::class => fn (PendingRequest $pending) => $this->gqlResponse([
+                'post' => array_merge(
+                    $this->gqlPostNode(['id' => 'post_1', 'replyCount' => 2]),
+                    ['replies' => $this->gqlConnection(
+                        [$this->gqlReplyNode(['id' => 'reply_1', 'depth' => 1, 'replyCount' => 1])],
+                        hasNextPage: true,
+                        endCursor: 'rc_2',
+                    )],
+                ),
+            ]),
+            Replies::class => $mock,
+        ]);
+
+        $post = $this->gql->community->thread('post_1', per_page: 25, max_depth: 3);
+
+        $this->assertSame(['reply_1', 'reply_2'], array_map(fn (PostDto $r) => $r->id, $post->replies));
+        $this->assertSame(['reply_1a'], array_map(fn (PostDto $r) => $r->id, $post->replies[0]->replies));
+        $this->assertFalse($post->hasMoreReplies);
+        $this->assertNull($post->repliesEndCursor);
+    }
+
+    public function test_thread_respects_max_depth(): void
+    {
+        $repliesCalls = 0;
+        $mock = function (PendingRequest $pending) use (&$repliesCalls) {
+            $repliesCalls++;
+
+            return $this->gqlResponse([
+                'post' => ['replies' => $this->gqlConnection([])],
+            ]);
+        };
+
+        $this->mockGql([
+            PostRequest::class => fn (PendingRequest $pending) => $this->gqlResponse([
+                'post' => array_merge(
+                    $this->gqlPostNode(['id' => 'post_1']),
+                    ['replies' => $this->gqlConnection(
+                        [$this->gqlReplyNode(['id' => 'reply_1', 'depth' => 1, 'replyCount' => 5])],
+                        hasNextPage: false,
+                    )],
+                ),
+            ]),
+            Replies::class => $mock,
+        ]);
+
+        $post = $this->gql->community->thread('post_1', per_page: 25, max_depth: 1);
+
+        // depth 1 is not < max_depth 1, so the reply's children are never fetched.
+        $this->assertSame([], $post->replies[0]->replies);
+        $this->assertSame(0, $repliesCalls);
+    }
+
+    public function test_thread_stops_on_non_advancing_reply_cursor(): void
+    {
+        $calls = 0;
+        $mock = function (PendingRequest $pending) use (&$calls) {
+            $calls++;
+
+            if ($calls > 10) {
+                throw new \RuntimeException('thread() hung on a non-advancing reply cursor.');
+            }
+
+            return $this->gqlResponse([
+                'post' => ['replies' => $this->gqlConnection(
+                    [$this->gqlReplyNode(['id' => 'reply_' . $calls, 'depth' => 1, 'replyCount' => 0])],
+                    hasNextPage: true,
+                    endCursor: 'same_cursor',
+                )],
+            ]);
+        };
+
+        $this->mockGql([
+            PostRequest::class => fn (PendingRequest $pending) => $this->gqlResponse([
+                'post' => array_merge(
+                    $this->gqlPostNode(['id' => 'post_1']),
+                    ['replies' => $this->gqlConnection(
+                        [$this->gqlReplyNode(['id' => 'root_reply', 'depth' => 1, 'replyCount' => 0])],
+                        hasNextPage: true,
+                        endCursor: 'same_cursor',
+                    )],
+                ),
+            ]),
+            Replies::class => $mock,
+        ]);
+
+        $post = $this->gql->community->thread('post_1');
+
+        // First drain page adds reply_1, then the cursor fails to advance and the walk stops.
+        $this->assertSame(['root_reply', 'reply_1'], array_map(fn (PostDto $r) => $r->id, $post->replies));
+    }
+
+    // -------------------------------------------------------------------------
+    // postsWithReplies()
+    // -------------------------------------------------------------------------
+
+    public function test_posts_with_replies_attaches_replies_to_each_post(): void
+    {
+        $this->mockGql([
+            Posts::class => $this->gqlResponse([
+                'community' => ['posts' => $this->gqlConnection([
+                    $this->gqlPostNode(['id' => 'post_1']),
+                    $this->gqlPostNode(['id' => 'post_2']),
+                ])],
+            ]),
+            PostRequest::class => fn (PendingRequest $pending) => $this->gqlResponse([
+                'post' => array_merge(
+                    $this->gqlPostNode(['id' => $pending->body()->all()['variables']['id']]),
+                    ['replies' => $this->gqlConnection(
+                        [$this->gqlReplyNode(['id' => 'reply_for_' . $pending->body()->all()['variables']['id'], 'depth' => 1, 'replyCount' => 0])],
+                        hasNextPage: false,
+                    )],
+                ),
+            ]),
+            Replies::class => $this->gqlResponse([
+                'post' => ['replies' => $this->gqlConnection([])],
+            ]),
+        ]);
+
+        $index = $this->gql->community->postsWithReplies('com_1');
+
+        $this->assertCount(2, $index);
+        $this->assertArrayHasKey('post_1', $index);
+        $this->assertArrayHasKey('post_2', $index);
+        $this->assertInstanceOf(PostDto::class, $index['post_1']);
+        $this->assertSame('reply_for_post_1', $index['post_1']->replies[0]->id);
+        $this->assertSame('reply_for_post_2', $index['post_2']->replies[0]->id);
+    }
+
+    public function test_posts_with_replies_returns_empty_for_empty_community(): void
+    {
+        $this->mockGql([
+            Posts::class => $this->gqlResponse([
+                'community' => ['posts' => $this->gqlConnection([])],
+            ]),
+        ]);
+
+        $index = $this->gql->community->postsWithReplies('com_1');
+
+        $this->assertSame([], $index);
+    }
+}
