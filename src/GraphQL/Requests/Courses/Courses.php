@@ -23,7 +23,8 @@ final class Courses extends Request implements HasBody, HasRequestPagination, Pa
     use HasJsonBody;
 
     public function __construct(
-        private readonly int $per_page = 100
+        private readonly int $per_page = 100,
+        private readonly array $filter = [],
     )
     {
     }
@@ -52,12 +53,13 @@ final class Courses extends Request implements HasBody, HasRequestPagination, Pa
 
     protected function defaultBody(): array
     {
+        $filter = array_filter($this->filter, fn ($v) => ! is_null($v));
 
         return [
             'query' => '
-        query ThinkificSiteCourses($first: Int, $after: String) {
+        query ThinkificSiteCourses($first: Int, $after: String, $filter: CourseFilter) {
   site {
-    courses(first: $first, after: $after) {
+    courses(first: $first, after: $after, filter: $filter) {
       nodes {
         name
         id
@@ -85,7 +87,8 @@ final class Courses extends Request implements HasBody, HasRequestPagination, Pa
 ',
             'variables' => [
                 'first' => $this->per_page,
-                'after' => $this->after
+                'after' => $this->after,
+                'filter' => empty($filter) ? null : $filter
             ]
         ];
 

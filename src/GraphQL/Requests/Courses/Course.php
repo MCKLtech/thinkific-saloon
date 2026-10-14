@@ -28,6 +28,7 @@ final class Course extends Request implements HasBody, HasRequestPagination, Pag
         private readonly int $course_id,
         private readonly int $chapters_per_page,
         private readonly int $lessons_per_page,
+        private readonly bool $include_draft_lessons = false,
     )
     {
     }
@@ -67,7 +68,7 @@ final class Course extends Request implements HasBody, HasRequestPagination, Pag
 
         return [
             'query' => '
-        query ThinkificCourseGet($courseId: ID!, $first: Int, $after: String, $lessonsFirst: Int, $lessonsAfter: String) {
+        query ThinkificCourseGet($courseId: ID!, $first: Int, $after: String, $lessonsFirst: Int, $lessonsAfter: String, $includeDraftLessons: Boolean) {
   course(id: $courseId) {
     allowDownloads
     customLogo
@@ -79,12 +80,12 @@ final class Course extends Request implements HasBody, HasRequestPagination, Pag
       presentationCompletionRequired
     }
     curriculum {
-      chapters(first: $first, after: $after) {
+      chapters(first: $first, after: $after, includeDraftLessons: $includeDraftLessons) {
         nodes {
           id
           position
           title
-          lessons(first: $lessonsFirst, after: $lessonsAfter) {
+          lessons(first: $lessonsFirst, after: $lessonsAfter, includeDraftLessons: $includeDraftLessons) {
             nodes {
               id
               lessonType
@@ -118,7 +119,8 @@ final class Course extends Request implements HasBody, HasRequestPagination, Pag
                 'first' => $this->chapters_per_page,
                 'after' => $this->after,
                 'lessonsFirst' => $this->lessons_per_page,
-                'lessonsAfter' => null
+                'lessonsAfter' => null,
+                'includeDraftLessons' => $this->include_draft_lessons
             ]
         ];
 

@@ -7,6 +7,7 @@ use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Courses\Content;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Courses\Course;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Courses\Lesson;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Courses\Course as CourseRequest;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Courses\CourseBySlug;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Courses\Courses;
 use Saloon\Http\Faking\MockClient;
 use WooNinja\ThinkificSaloon\Tests\GraphQL\GraphQLTestCase;
@@ -348,6 +349,199 @@ class CourseServiceTest extends GraphQLTestCase
                 && str_contains($query, 'headerFont')
                 && str_contains($query, 'settings')
                 && str_contains($query, 'presentationCompletionRequired');
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // courses() — CourseFilter forwarding
+    // -------------------------------------------------------------------------
+
+    public function test_courses_list_forwards_course_filter_as_variable(): void
+    {
+        $this->mockGql([
+            Courses::class => $this->gqlResponse([
+                'site' => ['courses' => $this->gqlConnection([$this->gqlCourseNode()])],
+            ]),
+        ]);
+
+        $filter = [
+            'categoryIds'         => ['cat_1'],
+            'enrollment'          => 'ENROLLED',
+            'format'              => ['CLASSIC'],
+            'ids'                 => ['101', '102'],
+            'includeScormCourses' => true,
+            'isArchived'          => false,
+            'name'                => 'Intro',
+            'productStatus'       => ['PUBLISHED'],
+        ];
+
+        iterator_to_array($this->gql->courses->courses(50, $filter)->items());
+
+        MockClient::getGlobal()->assertSent(function (Courses $request) use ($filter) {
+            $body = $request->body()->all();
+
+            return str_contains($body['query'], '$filter: CourseFilter')
+                && str_contains($body['query'], 'filter: $filter')
+                && ($body['variables']['filter'] ?? null) === $filter;
+        });
+    }
+
+    public function test_courses_list_sends_null_filter_when_empty(): void
+    {
+        $this->mockGql([
+            Courses::class => $this->gqlResponse([
+                'site' => ['courses' => $this->gqlConnection([$this->gqlCourseNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->courses->courses()->items());
+
+        MockClient::getGlobal()->assertSent(function (Courses $request) {
+            $variables = $request->body()->all()['variables'];
+
+            return array_key_exists('filter', $variables) && is_null($variables['filter']);
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // chapters() — includeDraftLessons forwarding
+    // -------------------------------------------------------------------------
+
+    public function test_chapters_forwards_include_draft_lessons_and_defaults_false(): void
+    {
+        $this->mockGql([
+            CourseRequest::class => $this->gqlResponse([
+                'course' => [
+                    'curriculum' => [
+                        'chapters' => $this->gqlConnection([$this->gqlChapterNode()]),
+                    ],
+                ],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->courses->chapters(101)->items());
+
+        MockClient::getGlobal()->assertSent(function (CourseRequest $request) {
+            $body = $request->body()->all();
+
+            return str_contains($body['query'], '$includeDraftLessons: Boolean')
+                && str_contains($body['query'], 'chapters(first: $first, after: $after, includeDraftLessons: $includeDraftLessons)')
+                && str_contains($body['query'], 'lessons(first: $lessonsFirst, after: $lessonsAfter, includeDraftLessons: $includeDraftLessons)')
+                && array_key_exists('includeDraftLessons', $body['variables'])
+                && $body['variables']['includeDraftLessons'] === false;
+        });
+    }
+
+    public function test_chapters_forwards_include_draft_lessons_when_true(): void
+    {
+        $this->mockGql([
+            CourseRequest::class => $this->gqlResponse([
+                'course' => [
+                    'curriculum' => [
+                        'chapters' => $this->gqlConnection([$this->gqlChapterNode()]),
+                    ],
+                ],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->courses->chapters(101, 15, 50, true)->items());
+
+        MockClient::getGlobal()->assertSent(function (CourseRequest $request) {
+            return $request->body()->all()['variables']['includeDraftLessons'] === true;
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // bySlug() — single course lookup
+    // -------------------------------------------------------------------------
+
+    public function test_by_slug_maps_course_dto(): void
+    {
+        $this->mockGql([
+            CourseBySlug::class => $this->gqlResponse([
+                'courseBySlug' => $this->gqlCourseBrandingNode(),
+            ]),
+        ]);
+
+        $course = $this->gql->courses->bySlug('intro-to-php');
+
+        $this->assertInstanceOf(Course::class, $course);
+        $this->assertEquals(101, $course->id);
+        $this->assertEquals('Intro to PHP', $course->title);
+        $this->assertEquals('intro-to-php', $course->slug);
+        $this->assertTrue($course->allowDownloads);
+        $this->assertSame('https://cdn.thinkific.com/courses/intro-logo.png', $course->customLogo);
+        $this->assertSame(42, $course->logoSize);
+        $this->assertSame('Inter', $course->headerFont);
+        $this->assertTrue($course->presentationCompletionRequired);
+
+        MockClient::getGlobal()->assertSent(function (CourseBySlug $request) {
+            $body = $request->body()->all();
+
+            return str_contains($body['query'], 'courseBySlug(slug: $slug)')
+                && ($body['variables']['slug'] ?? null) === 'intro-to-php';
+        });
+    }
+
+    public function test_by_slug_tolerates_absent_branding_and_settings(): void
+    {
+        $node = $this->gqlCourseBrandingNode([
+            'allowDownloads' => null,
+            'customLogo'     => null,
+            'logoSize'       => null,
+        ]);
+        unset($node['branding'], $node['settings']);
+
+        $this->mockGql([
+            CourseBySlug::class => $this->gqlResponse([
+                'courseBySlug' => $node,
+            ]),
+        ]);
+
+        $course = $this->gql->courses->bySlug('intro-to-php');
+
+        $this->assertNull($course->allowDownloads);
+        $this->assertNull($course->customLogo);
+        $this->assertNull($course->logoSize);
+        $this->assertNull($course->headerFont);
+        $this->assertNull($course->presentationCompletionRequired);
+    }
+
+    // -------------------------------------------------------------------------
+    // coursesByIds() / coursesByCategory() — filter helpers
+    // -------------------------------------------------------------------------
+
+    public function test_courses_by_ids_builds_ids_filter(): void
+    {
+        $this->mockGql([
+            Courses::class => $this->gqlResponse([
+                'site' => ['courses' => $this->gqlConnection([$this->gqlCourseNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->courses->coursesByIds([101, 102])->items());
+
+        MockClient::getGlobal()->assertSent(function (Courses $request) {
+            $filter = $request->body()->all()['variables']['filter'] ?? null;
+
+            return $filter === ['ids' => [101, 102]];
+        });
+    }
+
+    public function test_courses_by_category_builds_category_ids_filter(): void
+    {
+        $this->mockGql([
+            Courses::class => $this->gqlResponse([
+                'site' => ['courses' => $this->gqlConnection([$this->gqlCourseNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->courses->coursesByCategory('cat_42')->items());
+
+        MockClient::getGlobal()->assertSent(function (Courses $request) {
+            $filter = $request->body()->all()['variables']['filter'] ?? null;
+
+            return $filter === ['categoryIds' => ['cat_42']];
         });
     }
 }
