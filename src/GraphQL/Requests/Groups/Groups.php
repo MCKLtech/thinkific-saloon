@@ -25,7 +25,9 @@ final class Groups extends Request implements HasBody, HasRequestPagination, Pag
 
     public function __construct(
         private readonly int $per_page = 100,
-        private readonly array $filter = []
+        private readonly array $filter = [],
+        private readonly array $orderBy = [],
+        private readonly ?string $permission = null,
     )
     {
     }
@@ -48,13 +50,14 @@ final class Groups extends Request implements HasBody, HasRequestPagination, Pag
 
     protected function defaultBody(): array
     {
-        $filter = array_filter($this->filter, fn ($v) => ! is_null($v));
+        $filter  = array_filter($this->filter, fn ($v) => ! is_null($v));
+        $orderBy = array_filter($this->orderBy, fn ($v) => ! is_null($v));
 
         return [
             'query' => '
-        query ThinkificSiteGroups($first: Int, $after: String, $filter: GroupFilterInput) {
+        query ThinkificSiteGroups($first: Int, $after: String, $filter: GroupFilterInput, $orderBy: GroupOrderByInput, $permission: GroupPermission) {
   site {
-    groups(first: $first, after: $after, filter: $filter) {
+    groups(first: $first, after: $after, filter: $filter, orderBy: $orderBy, permission: $permission) {
       nodes {
         name
         id
@@ -72,7 +75,9 @@ final class Groups extends Request implements HasBody, HasRequestPagination, Pag
             'variables' => [
                 'first' => $this->per_page,
                 'after' => $this->after,
-                'filter' => empty($filter) ? null : $filter
+                'filter' => empty($filter) ? null : $filter,
+                'orderBy' => empty($orderBy) ? null : $orderBy,
+                'permission' => $this->permission,
             ]
         ];
 

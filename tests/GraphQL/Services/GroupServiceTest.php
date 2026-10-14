@@ -6,6 +6,7 @@ use Saloon\Http\Faking\MockClient;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Groups\Group;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Users\User;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Groups\Groups;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Groups\Group as GroupRequest;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Groups\Users;
 use WooNinja\ThinkificSaloon\Tests\GraphQL\GraphQLTestCase;
 
@@ -163,9 +164,11 @@ class GroupServiceTest extends GraphQLTestCase
         $body = (new Groups())->body()->all();
 
         $this->assertStringContainsString('$filter: GroupFilterInput', $body['query']);
-        $this->assertStringContainsString('groups(first: $first, after: $after, filter: $filter)', $body['query']);
+        $this->assertStringContainsString('groups(first: $first, after: $after, filter: $filter, orderBy: $orderBy, permission: $permission)', $body['query']);
         $this->assertSame(100, $body['variables']['first']);
         $this->assertNull($body['variables']['filter']);
+        $this->assertNull($body['variables']['orderBy']);
+        $this->assertNull($body['variables']['permission']);
     }
 
     // -------------------------------------------------------------------------
@@ -248,5 +251,146 @@ class GroupServiceTest extends GraphQLTestCase
         $items = iterator_to_array($this->gql->groups->users(201)->items());
 
         $this->assertEmpty($items);
+    }
+
+    // -------------------------------------------------------------------------
+    // groups() — orderBy / permission forwarding
+    // -------------------------------------------------------------------------
+
+    public function test_groups_forwards_order_by_and_permission(): void
+    {
+        $this->mockGql([
+            Groups::class => $this->gqlResponse([
+                'site' => ['groups' => $this->gqlConnection([$this->gqlGroupNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->groups->groups(
+            orderBy: ['field' => 'NAME', 'direction' => 'ASC'],
+            permission: 'VIEW_USER',
+        )->items());
+
+        MockClient::getGlobal()->assertSent(function (Groups $request) {
+            $vars = $request->body()->all()['variables'];
+
+            return $vars['orderBy'] === ['field' => 'NAME', 'direction' => 'ASC']
+                && $vars['permission'] === 'VIEW_USER';
+        });
+    }
+
+    public function test_groups_order_by_and_permission_default_to_null(): void
+    {
+        $this->mockGql([
+            Groups::class => $this->gqlResponse([
+                'site' => ['groups' => $this->gqlConnection([$this->gqlGroupNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->groups->groups()->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Groups $request) => $request->body()->all()['variables']['orderBy'] === null
+                && $request->body()->all()['variables']['permission'] === null
+        );
+    }
+
+    public function test_groups_order_by_null_entries_are_dropped(): void
+    {
+        $this->mockGql([
+            Groups::class => $this->gqlResponse([
+                'site' => ['groups' => $this->gqlConnection([$this->gqlGroupNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->groups->groups(
+            orderBy: ['field' => 'CREATED_AT', 'direction' => null],
+        )->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Groups $request) => $request->body()->all()['variables']['orderBy'] === ['field' => 'CREATED_AT']
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // get() — single group lookup
+    // -------------------------------------------------------------------------
+
+    public function test_get_returns_group_dto(): void
+    {
+        $this->mockGql([
+            GroupRequest::class => $this->gqlResponse([
+                'group' => $this->gqlGroupNode(['id' => 201, 'name' => 'Cohort A']),
+            ]),
+        ]);
+
+        $group = $this->gql->groups->get('201');
+
+        $this->assertInstanceOf(Group::class, $group);
+        $this->assertSame(201, $group->id);
+        $this->assertEquals('Cohort A', $group->name);
+        $this->assertInstanceOf(\Carbon\Carbon::class, $group->created_at);
+        $this->assertEquals('2024-01-01', $group->created_at->toDateString());
+
+        MockClient::getGlobal()->assertSent(
+            fn (GroupRequest $request) => $request->body()->all()['variables'] === ['id' => '201']
+        );
+    }
+
+    public function test_get_declares_group_query(): void
+    {
+        $body = (new GroupRequest('201'))->body()->all();
+
+        $this->assertStringContainsString('group(id: $id)', $body['query']);
+        $this->assertStringContainsString('$id: ID!', $body['query']);
+        $this->assertSame(['id' => '201'], $body['variables']);
+    }
+
+    public function test_get_coalesces_missing_fields(): void
+    {
+        $this->mockGql([
+            GroupRequest::class => $this->gqlResponse([
+                'group' => ['id' => 7],
+            ]),
+        ]);
+
+        $group = $this->gql->groups->get('7');
+
+        $this->assertSame(7, $group->id);
+        $this->assertSame('', $group->name);
+        $this->assertInstanceOf(\Carbon\Carbon::class, $group->created_at);
+    }
+
+    // -------------------------------------------------------------------------
+    // byIds() / named() — filter helpers
+    // -------------------------------------------------------------------------
+
+    public function test_by_ids_builds_ids_filter(): void
+    {
+        $this->mockGql([
+            Groups::class => $this->gqlResponse([
+                'site' => ['groups' => $this->gqlConnection([$this->gqlGroupNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->groups->byIds([201, 202])->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Groups $request) => $request->body()->all()['variables']['filter'] === ['ids' => [201, 202]]
+        );
+    }
+
+    public function test_named_builds_name_filter(): void
+    {
+        $this->mockGql([
+            Groups::class => $this->gqlResponse([
+                'site' => ['groups' => $this->gqlConnection([$this->gqlGroupNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->groups->named('Cohort A')->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Groups $request) => $request->body()->all()['variables']['filter'] === ['name' => 'Cohort A']
+        );
     }
 }
