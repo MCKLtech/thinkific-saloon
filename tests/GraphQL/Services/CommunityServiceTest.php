@@ -15,6 +15,7 @@ use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Community as CommunityRe
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Post as PostRequest;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Posts;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Replies;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Space as SpaceRequest;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\SpacePosts;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Spaces;
 use WooNinja\ThinkificSaloon\Tests\GraphQL\GraphQLTestCase;
@@ -599,5 +600,189 @@ class CommunityServiceTest extends GraphQLTestCase
         $index = $this->gql->community->postsWithReplies('com_1');
 
         $this->assertSame([], $index);
+    }
+
+    // -------------------------------------------------------------------------
+    // communities() — filter / orderBy forwarding
+    // -------------------------------------------------------------------------
+
+    public function test_communities_forwards_filter_and_order_by(): void
+    {
+        $this->mockGql([
+            Communities::class => $this->gqlResponse([
+                'site' => ['communities' => $this->gqlConnection([$this->gqlCommunityNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->community->communities(
+            filter: ['archived' => false, 'name' => 'Study'],
+            orderBy: ['field' => 'NAME', 'direction' => 'ASC'],
+        )->items());
+
+        MockClient::getGlobal()->assertSent(function (Communities $request) {
+            $vars = $request->body()->all()['variables'];
+
+            return $vars['filter'] === ['archived' => false, 'name' => 'Study']
+                && $vars['orderBy'] === ['field' => 'NAME', 'direction' => 'ASC'];
+        });
+    }
+
+    public function test_communities_filter_and_order_by_default_to_null(): void
+    {
+        $this->mockGql([
+            Communities::class => $this->gqlResponse([
+                'site' => ['communities' => $this->gqlConnection([$this->gqlCommunityNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->community->communities()->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Communities $request) => $request->body()->all()['variables']['filter'] === null
+                && $request->body()->all()['variables']['orderBy'] === null
+        );
+    }
+
+    public function test_communities_by_ids_builds_ids_filter(): void
+    {
+        $this->mockGql([
+            Communities::class => $this->gqlResponse([
+                'site' => ['communities' => $this->gqlConnection([$this->gqlCommunityNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->community->communitiesByIds(['com_1', 'com_2'])->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Communities $request) => $request->body()->all()['variables']['filter'] === ['ids' => ['com_1', 'com_2']]
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // spaces() — orderBy forwarding
+    // -------------------------------------------------------------------------
+
+    public function test_spaces_forwards_order_by(): void
+    {
+        $this->mockGql([
+            Spaces::class => $this->gqlResponse([
+                'community' => ['spaces' => $this->gqlConnection([$this->gqlSpaceNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->community->spaces(
+            'com_1',
+            orderBy: ['field' => 'POSITION', 'direction' => 'ASC'],
+        )->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Spaces $request) => $request->body()->all()['variables']['orderBy'] === ['field' => 'POSITION', 'direction' => 'ASC']
+        );
+    }
+
+    public function test_spaces_order_by_defaults_to_null(): void
+    {
+        $this->mockGql([
+            Spaces::class => $this->gqlResponse([
+                'community' => ['spaces' => $this->gqlConnection([$this->gqlSpaceNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->community->spaces('com_1')->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Spaces $request) => $request->body()->all()['variables']['orderBy'] === null
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // space() — single space lookup
+    // -------------------------------------------------------------------------
+
+    public function test_space_returns_single_dto(): void
+    {
+        $this->mockGql([
+            SpaceRequest::class => $this->gqlResponse([
+                'space' => $this->gqlSpaceNode(['id' => 'space_9', 'name' => 'Design']),
+            ]),
+        ]);
+
+        $space = $this->gql->community->space('space_9');
+
+        $this->assertInstanceOf(Space::class, $space);
+        $this->assertEquals('space_9', $space->id);
+        $this->assertEquals('Design', $space->name);
+        $this->assertTrue($space->readOnly);
+
+        MockClient::getGlobal()->assertSent(
+            fn (SpaceRequest $request) => $request->body()->all()['variables'] === ['id' => 'space_9']
+        );
+    }
+
+    public function test_space_declares_space_query(): void
+    {
+        $body = (new SpaceRequest('space_9'))->body()->all();
+
+        $this->assertStringContainsString('space(id: $id)', $body['query']);
+        $this->assertStringContainsString('$id: ID!', $body['query']);
+        $this->assertSame(['id' => 'space_9'], $body['variables']);
+    }
+
+    public function test_space_coalesces_missing_fields(): void
+    {
+        $this->mockGql([
+            SpaceRequest::class => $this->gqlResponse([
+                'space' => ['id' => 'space_bare'],
+            ]),
+        ]);
+
+        $space = $this->gql->community->space('space_bare');
+
+        $this->assertSame('space_bare', $space->id);
+        $this->assertNull($space->name);
+        $this->assertNull($space->description);
+        $this->assertNull($space->isPrivate);
+        $this->assertFalse($space->readOnly);
+        $this->assertNull($space->iconName);
+    }
+
+    // -------------------------------------------------------------------------
+    // pinnedPosts() / postsByUser() — PostFilterInput helpers
+    // -------------------------------------------------------------------------
+
+    public function test_pinned_posts_builds_pinned_filter(): void
+    {
+        $this->mockGql([
+            Posts::class => $this->gqlResponse([
+                'community' => ['posts' => $this->gqlConnection([$this->gqlPostNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->community->pinnedPosts('com_1')->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Posts $request) => $request->body()->all()['variables']['filter'] === [
+                'communityId' => 'com_1',
+                'pinned'      => true,
+            ]
+        );
+    }
+
+    public function test_posts_by_user_builds_user_gid_filter(): void
+    {
+        $this->mockGql([
+            Posts::class => $this->gqlResponse([
+                'community' => ['posts' => $this->gqlConnection([$this->gqlPostNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->community->postsByUser('com_1', 'gid://thinkific/User/99')->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Posts $request) => $request->body()->all()['variables']['filter'] === [
+                'communityId' => 'com_1',
+                'userGid'     => 'gid://thinkific/User/99',
+            ]
+        );
     }
 }

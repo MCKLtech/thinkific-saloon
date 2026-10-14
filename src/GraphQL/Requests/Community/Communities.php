@@ -27,6 +27,8 @@ final class Communities extends Request implements HasBody, HasRequestPagination
 
     public function __construct(
         private readonly int $per_page = 25,
+        private readonly array $filter = [],
+        private readonly array $orderBy = [],
     )
     {
     }
@@ -54,10 +56,13 @@ final class Communities extends Request implements HasBody, HasRequestPagination
 
     protected function defaultBody(): array
     {
+        $filter  = array_filter($this->filter, fn ($v) => ! is_null($v));
+        $orderBy = array_filter($this->orderBy, fn ($v) => ! is_null($v));
+
         return [
-            'query' => 'query SiteCommunities($first: Int, $after: String) {
+            'query' => 'query SiteCommunities($first: Int, $after: String, $filter: CommunitiesFilterInput, $orderBy: CommunityOrderByInput) {
   site {
-    communities(first: $first, after: $after) {
+    communities(first: $first, after: $after, filter: $filter, orderBy: $orderBy) {
       pageInfo {
         endCursor
         hasNextPage
@@ -80,6 +85,8 @@ final class Communities extends Request implements HasBody, HasRequestPagination
             'variables' => [
                 'first' => $this->per_page,
                 'after' => $this->after,
+                'filter' => empty($filter) ? null : $filter,
+                'orderBy' => empty($orderBy) ? null : $orderBy,
             ],
         ];
     }

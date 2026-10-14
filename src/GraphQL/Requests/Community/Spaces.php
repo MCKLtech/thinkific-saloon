@@ -27,6 +27,7 @@ final class Spaces extends Request implements HasBody, HasRequestPagination, Pag
     public function __construct(
         private readonly string $community_id,
         private readonly int    $per_page = 25,
+        private readonly array  $orderBy = [],
     )
     {
     }
@@ -52,10 +53,12 @@ final class Spaces extends Request implements HasBody, HasRequestPagination, Pag
 
     protected function defaultBody(): array
     {
+        $orderBy = array_filter($this->orderBy, fn ($v) => ! is_null($v));
+
         return [
-            'query' => 'query CommunitySpaces($communityId: ID, $first: Int, $after: String) {
+            'query' => 'query CommunitySpaces($communityId: ID, $first: Int, $after: String, $orderBy: CommunitySpaceOrderByInput) {
   community(id: $communityId) {
-    spaces(first: $first, after: $after) {
+    spaces(first: $first, after: $after, orderBy: $orderBy) {
       pageInfo {
         endCursor
         hasNextPage
@@ -77,6 +80,7 @@ final class Spaces extends Request implements HasBody, HasRequestPagination, Pag
                 'communityId' => $this->community_id,
                 'first' => $this->per_page,
                 'after' => $this->after,
+                'orderBy' => empty($orderBy) ? null : $orderBy,
             ],
         ];
     }

@@ -5,11 +5,13 @@ namespace WooNinja\ThinkificSaloon\GraphQL\Services;
 use Saloon\PaginationPlugin\Paginator;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Community\Community as CommunityDto;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Community\Post as PostDto;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Community\Space as SpaceDto;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Communities;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Community as CommunityRequest;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Post as PostRequest;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Posts;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Replies;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Space as SpaceRequest;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\SpacePosts;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Spaces;
 
@@ -27,12 +29,29 @@ class CommunityService extends Resource
      * Site.communities is the only way to list communities; there is no
      * top-level list query.
      *
-     * @param int $per_page
+     * Filter keys (CommunitiesFilterInput): archived, canModerate, ids, name.
+     * Order by (CommunityOrderByInput): ['field' => 'NAME', 'direction' => 'ASC'].
+     *
+     * @param int   $per_page
+     * @param array $filter
+     * @param array $orderBy
      * @return Paginator
      */
-    public function communities(int $per_page = 25): Paginator
+    public function communities(int $per_page = 25, array $filter = [], array $orderBy = []): Paginator
     {
-        return (new Communities($per_page))->paginate($this->connector);
+        return (new Communities($per_page, $filter, $orderBy))->paginate($this->connector);
+    }
+
+    /**
+     * Return the communities matching the given ids.
+     *
+     * @param array $ids
+     * @param int   $per_page
+     * @return Paginator
+     */
+    public function communitiesByIds(array $ids, int $per_page = 25): Paginator
+    {
+        return $this->communities($per_page, ['ids' => array_values($ids)]);
     }
 
     /**
@@ -51,13 +70,30 @@ class CommunityService extends Resource
     /**
      * Return a cursor-paginated list of a community's spaces.
      *
+     * Order by (CommunitySpaceOrderByInput):
+     * ['field' => 'POSITION', 'direction' => 'ASC'].
+     *
      * @param string $community_id
      * @param int    $per_page
+     * @param array  $orderBy
      * @return Paginator
      */
-    public function spaces(string $community_id, int $per_page = 25): Paginator
+    public function spaces(string $community_id, int $per_page = 25, array $orderBy = []): Paginator
     {
-        return (new Spaces($community_id, $per_page))->paginate($this->connector);
+        return (new Spaces($community_id, $per_page, $orderBy))->paginate($this->connector);
+    }
+
+    /**
+     * Fetch a single space by id.
+     *
+     * @param string $id
+     * @return SpaceDto
+     */
+    public function space(string $id): SpaceDto
+    {
+        return $this->connector
+            ->send(new SpaceRequest($id))
+            ->dtoOrFail();
     }
 
     /**
@@ -84,6 +120,45 @@ class CommunityService extends Resource
     {
         return (new Posts($community_id, $filter, $orderBy, $per_page, $attachments_per_page))
             ->paginate($this->connector);
+    }
+
+    /**
+     * Return a cursor-paginated list of a community's pinned posts.
+     *
+     * Builds the PostFilterInput pinned flag for the caller.
+     *
+     * @param string $community_id
+     * @param int    $per_page
+     * @return Paginator
+     */
+    public function pinnedPosts(string $community_id, int $per_page = 25): Paginator
+    {
+        return $this->posts(
+            $community_id,
+            ['communityId' => $community_id, 'pinned' => true],
+            [],
+            $per_page,
+        );
+    }
+
+    /**
+     * Return a cursor-paginated list of a community's posts by a given author.
+     *
+     * Builds the PostFilterInput userGid for the caller.
+     *
+     * @param string $community_id
+     * @param string $user_gid
+     * @param int    $per_page
+     * @return Paginator
+     */
+    public function postsByUser(string $community_id, string $user_gid, int $per_page = 25): Paginator
+    {
+        return $this->posts(
+            $community_id,
+            ['communityId' => $community_id, 'userGid' => $user_gid],
+            [],
+            $per_page,
+        );
     }
 
     /**
