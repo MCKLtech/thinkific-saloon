@@ -360,6 +360,14 @@ integration bugs, so both are documented here.
 > mutation. And `site.quizSubmissions` scans the whole site, so an unfiltered (or
 > loosely filtered) call can come back as a `GATEWAY_TIMEOUT`; always pass a
 > narrow `QuizSubmissionFilter` (`userIds` / `groupIds`).
+>
+> **Cap GraphQL walks explicitly.** Unlike the REST paginator, the GraphQL
+> paginators take no `max_pages`; bound a walk with `->setMaxPages(n)`.
+> An uncapped `users()` pulled all 339 users on a live site (~38s).
+>
+> **REST and GraphQL are safe to use together.** Their rate limiters are keyed
+> separately (`{subdomain}:rest` vs `{subdomain}:graphql`), so sharing a store —
+> or the same process — cannot let one API's usage starve the other.
 
 ### REST: how the objects relate
 
