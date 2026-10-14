@@ -13,6 +13,7 @@ use WooNinja\LMSContracts\Contracts\DTOs\Users\UpdateUserInterface;
 use WooNinja\ThinkificSaloon\DataTransferObjects\Users\CreateUser;
 use WooNinja\ThinkificSaloon\DataTransferObjects\Users\UpdateUser;
 use WooNinja\ThinkificSaloon\DataTransferObjects\Users\User;
+use WooNinja\ThinkificSaloon\Requests\Users\Authentications;
 use WooNinja\ThinkificSaloon\Requests\Users\Create;
 use WooNinja\ThinkificSaloon\Requests\Users\Delete;
 use WooNinja\ThinkificSaloon\Requests\Users\Get;
@@ -132,5 +133,22 @@ class UserService extends Resource implements UserServiceInterface
 
         return null;
 
+    }
+
+    /**
+     * Get a User's authentication data for a given provider
+     * @see https://developers.thinkific.com/api/api-documentation/#/Users/getUserAuthByIDAndProvider
+     *
+     * @param int $user_id
+     * @param string $provider
+     * @return array
+     * @throws FatalRequestException
+     * @throws RequestException
+     */
+    public function authentications(int $user_id, string $provider): array
+    {
+        return $this->connector
+            ->send(new Authentications($user_id, $provider))
+            ->dtoOrFail();
     }
 }

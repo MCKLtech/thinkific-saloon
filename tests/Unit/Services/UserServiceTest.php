@@ -169,4 +169,37 @@ class UserServiceTest extends TestCase
         $this->assertTrue(method_exists($this->service->users, 'delete'));
         $this->assertTrue(method_exists($this->service->users, 'findByEmail'));
     }
+
+    public function test_can_get_user_authentications(): void
+    {
+        $this->mockGlobalRequests([
+            \WooNinja\ThinkificSaloon\Requests\Users\Authentications::class => MockResponse::make([
+                'provider' => 'SSO',
+                'external_id' => 'abc123',
+            ], 200),
+        ]);
+
+        $authentication = $this->service->users->authentications(123, 'SSO');
+
+        $this->assertIsArray($authentication);
+        $this->assertEquals('SSO', $authentication['provider']);
+        $this->assertEquals('abc123', $authentication['external_id']);
+    }
+
+    public function test_authentications_sends_correct_endpoint(): void
+    {
+        $this->mockGlobalRequests([
+            \WooNinja\ThinkificSaloon\Requests\Users\Authentications::class => MockResponse::make([
+                'provider' => 'OPENID_CONNECT',
+                'external_id' => 'xyz789',
+            ], 200),
+        ]);
+
+        $this->service->users->authentications(456, 'OPENID_CONNECT');
+
+        \Saloon\Http\Faking\MockClient::getGlobal()->assertSent(
+            fn (\WooNinja\ThinkificSaloon\Requests\Users\Authentications $request) =>
+                $request->resolveEndpoint() === 'users/456/authentications/OPENID_CONNECT'
+        );
+    }
 }
