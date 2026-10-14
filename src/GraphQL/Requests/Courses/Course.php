@@ -79,6 +79,14 @@ final class Course extends Request implements HasBody, HasRequestPagination, Pag
     settings {
       presentationCompletionRequired
     }
+    product {
+      id
+      name
+      slug
+      status
+      itemType
+      itemId
+    }
     curriculum {
       chapters(first: $first, after: $after, includeDraftLessons: $includeDraftLessons) {
         nodes {

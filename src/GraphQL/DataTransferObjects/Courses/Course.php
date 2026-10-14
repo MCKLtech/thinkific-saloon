@@ -2,6 +2,8 @@
 
 namespace WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Courses;
 
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Products\Product;
+
 final class Course
 {
     public function __construct(
@@ -13,7 +15,8 @@ final class Course
         public ?string $customLogo = null,
         public ?int    $logoSize = null,
         public ?bool   $presentationCompletionRequired = null,
-        public ?string $headerFont = null
+        public ?string $headerFont = null,
+        public ?Product $product = null
     )
     {
     }

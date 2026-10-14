@@ -13,6 +13,7 @@ use Saloon\PaginationPlugin\CursorPaginator;
 use Saloon\PaginationPlugin\Paginator;
 use Saloon\Traits\Body\HasJsonBody;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Courses\Course;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Products\Product;
 
 final class Courses extends Request implements HasBody, HasRequestPagination, Paginatable
 {
@@ -47,7 +48,15 @@ final class Courses extends Request implements HasBody, HasRequestPagination, Pa
             customLogo: $course['customLogo'] ?? null,
             logoSize: $course['logoSize'] ?? null,
             presentationCompletionRequired: $course['settings']['presentationCompletionRequired'] ?? null,
-            headerFont: $course['branding']['headerFont'] ?? null
+            headerFont: $course['branding']['headerFont'] ?? null,
+            product: isset($course['product']) ? new Product(
+                id: $course['product']['id'],
+                productable_id: (string) ($course['product']['itemId'] ?? ''),
+                status: $course['product']['status'],
+                slug: $course['product']['slug'] ?? null,
+                name: $course['product']['name'],
+                productable_type: $course['product']['itemType'] ?? null,
+            ) : null
         ), $nodes);
     }
 
@@ -73,6 +82,14 @@ final class Courses extends Request implements HasBody, HasRequestPagination, Pa
         }
         settings {
           presentationCompletionRequired
+        }
+        product {
+          id
+          name
+          slug
+          status
+          itemType
+          itemId
         }
       }
       pageInfo {

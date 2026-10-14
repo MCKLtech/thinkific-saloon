@@ -3,10 +3,15 @@
 namespace WooNinja\ThinkificSaloon\GraphQL\Services;
 
 use Saloon\PaginationPlugin\Paginator;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Courses\Chapter;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Courses\Course;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Courses\LessonLookup;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Courses\ChapterById;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Courses\Course as CourseRequest;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Courses\CourseBySlug;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Courses\Courses;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Courses\LessonById;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Courses\Reviews;
 
 class CourseService extends Resource
 {
@@ -79,6 +84,46 @@ class CourseService extends Resource
         $course = new CourseRequest($course_id, $chapters_per_page, $lessons_per_page, $include_draft_lessons);
 
         return $course->paginate($this->connector);
+    }
+
+    /**
+     * Get the reviews for a Course
+     *
+     * @param string|int $course_id
+     * @param int $per_page
+     * @return Paginator
+     */
+    public function reviews(string|int $course_id, int $per_page = 50): Paginator
+    {
+        $reviews = new Reviews($course_id, $per_page);
+
+        return $reviews->paginate($this->connector);
+    }
+
+    /**
+     * Get a single Chapter by its id
+     *
+     * @param string $id
+     * @return Chapter
+     */
+    public function chapter(string $id): Chapter
+    {
+        return $this->connector
+            ->send(new ChapterById($id))
+            ->dtoOrFail();
+    }
+
+    /**
+     * Get a single Lesson by its id
+     *
+     * @param string $id
+     * @return LessonLookup
+     */
+    public function lesson(string $id): LessonLookup
+    {
+        return $this->connector
+            ->send(new LessonById($id))
+            ->dtoOrFail();
     }
 
 }

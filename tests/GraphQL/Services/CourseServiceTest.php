@@ -2,13 +2,21 @@
 
 namespace WooNinja\ThinkificSaloon\Tests\GraphQL\Services;
 
+use Carbon\Carbon;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Courses\Chapter;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Courses\Content;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Courses\Course;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Courses\CourseReview;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Courses\Lesson;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Courses\LessonLookup;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Products\Product;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Courses\ChapterById;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Courses\Course as CourseRequest;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Courses\CourseBySlug;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Courses\Courses;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Courses\LessonById;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Courses\Reviews;
+use WooNinja\ThinkificSaloon\GraphQL\Services\CourseService;
 use Saloon\Http\Faking\MockClient;
 use WooNinja\ThinkificSaloon\Tests\GraphQL\GraphQLTestCase;
 
@@ -543,5 +551,273 @@ class CourseServiceTest extends GraphQLTestCase
 
             return $filter === ['categoryIds' => ['cat_42']];
         });
+    }
+
+    // -------------------------------------------------------------------------
+    // product mapping on courses / bySlug
+    // -------------------------------------------------------------------------
+
+    /**
+     * A Product node as returned inside Course.product: id/name/slug/status plus
+     * the itemType/itemId used to populate productable_type/productable_id.
+     */
+    private function gqlCourseProductNode(array $overrides = []): array
+    {
+        return array_merge([
+            'id'       => 'prod_101',
+            'name'     => 'Intro to PHP',
+            'slug'     => 'intro-to-php',
+            'status'   => 'PUBLISHED',
+            'itemType' => 'COURSE',
+            'itemId'   => '101',
+        ], $overrides);
+    }
+
+    public function test_courses_list_maps_product(): void
+    {
+        $node = array_merge(
+            $this->gqlCourseNode(),
+            ['product' => $this->gqlCourseProductNode()]
+        );
+
+        $this->mockGql([
+            Courses::class => $this->gqlResponse([
+                'site' => ['courses' => $this->gqlConnection([$node])],
+            ]),
+        ]);
+
+        $course = iterator_to_array($this->gql->courses->courses()->items())[0];
+
+        $this->assertInstanceOf(Product::class, $course->product);
+        $this->assertSame('prod_101', $course->product->id);
+        $this->assertSame('101', $course->product->productable_id);
+        $this->assertSame('COURSE', $course->product->productable_type);
+        $this->assertSame('PUBLISHED', $course->product->status);
+        $this->assertSame('intro-to-php', $course->product->slug);
+        $this->assertSame('Intro to PHP', $course->product->name);
+    }
+
+    public function test_courses_list_leaves_product_null_when_absent(): void
+    {
+        $this->mockGql([
+            Courses::class => $this->gqlResponse([
+                'site' => ['courses' => $this->gqlConnection([$this->gqlCourseNode()])],
+            ]),
+        ]);
+
+        $course = iterator_to_array($this->gql->courses->courses()->items())[0];
+
+        $this->assertNull($course->product);
+    }
+
+    public function test_courses_list_selects_product_fields(): void
+    {
+        $this->mockGql([
+            Courses::class => $this->gqlResponse([
+                'site' => ['courses' => $this->gqlConnection([$this->gqlCourseNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->courses->courses()->items());
+
+        MockClient::getGlobal()->assertSent(function (Courses $request) {
+            $query = $request->body()->all()['query'];
+
+            return str_contains($query, 'product {')
+                && str_contains($query, 'itemType')
+                && str_contains($query, 'itemId');
+        });
+    }
+
+    public function test_by_slug_maps_product(): void
+    {
+        $node = array_merge(
+            $this->gqlCourseBrandingNode(),
+            ['product' => $this->gqlCourseProductNode()]
+        );
+
+        $this->mockGql([
+            CourseBySlug::class => $this->gqlResponse(['courseBySlug' => $node]),
+        ]);
+
+        $course = $this->gql->courses->bySlug('intro-to-php');
+
+        $this->assertInstanceOf(Product::class, $course->product);
+        $this->assertSame('prod_101', $course->product->id);
+        $this->assertSame('101', $course->product->productable_id);
+        $this->assertSame('COURSE', $course->product->productable_type);
+        $this->assertSame('PUBLISHED', $course->product->status);
+        $this->assertSame('Intro to PHP', $course->product->name);
+    }
+
+    // -------------------------------------------------------------------------
+    // reviews() — paginated course reviews
+    // -------------------------------------------------------------------------
+
+    public function test_reviews_maps_review_dtos(): void
+    {
+        $this->mockGql([
+            Reviews::class => $this->gqlResponse([
+                'course' => [
+                    'reviews' => $this->gqlConnection([[
+                        'id'        => 'rev_1',
+                        'rating'    => 5,
+                        'title'     => 'Excellent',
+                        'comment'   => 'Loved it',
+                        'createdAt' => '2024-03-01T09:00:00Z',
+                    ]]),
+                ],
+            ]),
+        ]);
+
+        $items = iterator_to_array((new CourseService($this->gql))->reviews(101)->items());
+
+        $this->assertCount(1, $items);
+        $this->assertInstanceOf(CourseReview::class, $items[0]);
+        $this->assertSame('rev_1', $items[0]->id);
+        $this->assertSame(5, $items[0]->rating);
+        $this->assertSame('Excellent', $items[0]->title);
+        $this->assertSame('Loved it', $items[0]->comment);
+        $this->assertInstanceOf(Carbon::class, $items[0]->createdAt);
+        $this->assertSame('2024-03-01', $items[0]->createdAt->toDateString());
+    }
+
+    public function test_reviews_tolerate_null_title_and_comment(): void
+    {
+        $this->mockGql([
+            Reviews::class => $this->gqlResponse([
+                'course' => [
+                    'reviews' => $this->gqlConnection([[
+                        'id'        => 'rev_2',
+                        'rating'    => 3,
+                        'title'     => null,
+                        'comment'   => null,
+                        'createdAt' => '2024-04-01T09:00:00Z',
+                    ]]),
+                ],
+            ]),
+        ]);
+
+        $items = iterator_to_array((new CourseService($this->gql))->reviews('101')->items());
+
+        $this->assertNull($items[0]->title);
+        $this->assertNull($items[0]->comment);
+        $this->assertSame(3, $items[0]->rating);
+    }
+
+    public function test_reviews_forwards_course_id_and_terminates_at_last_page(): void
+    {
+        $this->mockGql([
+            Reviews::class => $this->gqlResponse([
+                'course' => [
+                    'reviews' => $this->gqlConnection([[
+                        'id'        => 'rev_1',
+                        'rating'    => 5,
+                        'title'     => 'Excellent',
+                        'comment'   => 'Loved it',
+                        'createdAt' => '2024-03-01T09:00:00Z',
+                    ]], hasNextPage: false),
+                ],
+            ]),
+        ]);
+
+        $pages = 0;
+        foreach ((new CourseService($this->gql))->reviews(202) as $_page) {
+            $pages++;
+        }
+
+        $this->assertSame(1, $pages);
+
+        MockClient::getGlobal()->assertSent(function (Reviews $request) {
+            $variables = $request->body()->all()['variables'];
+
+            return $variables['courseId'] === '202';
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // chapter() / lesson() — single id lookups
+    // -------------------------------------------------------------------------
+
+    public function test_chapter_lookup_maps_chapter_dto(): void
+    {
+        $this->mockGql([
+            ChapterById::class => $this->gqlResponse([
+                'chapter' => ['id' => '10', 'position' => 1, 'title' => 'Chapter 1'],
+            ]),
+        ]);
+
+        $chapter = (new CourseService($this->gql))->chapter('10');
+
+        $this->assertInstanceOf(Chapter::class, $chapter);
+        $this->assertSame(10, $chapter->id);
+        $this->assertSame(1, $chapter->position);
+        $this->assertSame('Chapter 1', $chapter->title);
+        $this->assertSame([], $chapter->lessons);
+
+        MockClient::getGlobal()->assertSent(function (ChapterById $request) {
+            $body = $request->body()->all();
+
+            return str_contains($body['query'], 'chapter(id: $id)')
+                && $body['variables'] === ['id' => '10'];
+        });
+    }
+
+    public function test_lesson_lookup_maps_lesson_lookup_dto(): void
+    {
+        $this->mockGql([
+            LessonById::class => $this->gqlResponse([
+                'lesson' => [
+                    'id'         => '401',
+                    'title'      => 'Lesson 1',
+                    'draft'      => true,
+                    'lessonType' => 'video',
+                    'takeUrl'    => 'https://example.com/take/401',
+                    'chapter'    => ['id' => '10', 'position' => 1, 'title' => 'Chapter 1'],
+                    'course'     => ['id' => '101', 'title' => 'Intro to PHP', 'name' => 'intro-to-php', 'slug' => 'intro-to-php'],
+                ],
+            ]),
+        ]);
+
+        $lesson = (new CourseService($this->gql))->lesson('401');
+
+        $this->assertInstanceOf(LessonLookup::class, $lesson);
+        $this->assertSame(401, $lesson->id);
+        $this->assertSame('Lesson 1', $lesson->title);
+        $this->assertTrue($lesson->draft);
+        $this->assertSame('video', $lesson->lessonType);
+        $this->assertSame('https://example.com/take/401', $lesson->takeUrl);
+
+        $this->assertInstanceOf(Chapter::class, $lesson->chapter);
+        $this->assertSame(10, $lesson->chapter->id);
+        $this->assertSame('Chapter 1', $lesson->chapter->title);
+
+        $this->assertInstanceOf(Course::class, $lesson->course);
+        $this->assertSame(101, $lesson->course->id);
+        $this->assertSame('Intro to PHP', $lesson->course->title);
+        $this->assertSame('intro-to-php', $lesson->course->slug);
+    }
+
+    public function test_lesson_lookup_handles_absent_chapter_and_course(): void
+    {
+        $this->mockGql([
+            LessonById::class => $this->gqlResponse([
+                'lesson' => [
+                    'id'         => '402',
+                    'title'      => 'Standalone',
+                    'draft'      => false,
+                    'lessonType' => null,
+                    'takeUrl'    => null,
+                    'chapter'    => null,
+                    'course'     => null,
+                ],
+            ]),
+        ]);
+
+        $lesson = (new CourseService($this->gql))->lesson('402');
+
+        $this->assertFalse($lesson->draft);
+        $this->assertNull($lesson->chapter);
+        $this->assertNull($lesson->course);
     }
 }

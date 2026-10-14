@@ -8,6 +8,7 @@ use Saloon\Http\Request;
 use Saloon\Http\Response;
 use Saloon\Traits\Body\HasJsonBody;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Courses\Course;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Products\Product;
 
 final class CourseBySlug extends Request implements HasBody
 {
@@ -39,7 +40,15 @@ final class CourseBySlug extends Request implements HasBody
             customLogo: $course['customLogo'] ?? null,
             logoSize: $course['logoSize'] ?? null,
             presentationCompletionRequired: $course['settings']['presentationCompletionRequired'] ?? null,
-            headerFont: $course['branding']['headerFont'] ?? null
+            headerFont: $course['branding']['headerFont'] ?? null,
+            product: isset($course['product']) ? new Product(
+                id: $course['product']['id'],
+                productable_id: (string) ($course['product']['itemId'] ?? ''),
+                status: $course['product']['status'],
+                slug: $course['product']['slug'] ?? null,
+                name: $course['product']['name'],
+                productable_type: $course['product']['itemType'] ?? null,
+            ) : null
         );
     }
 
@@ -62,6 +71,14 @@ final class CourseBySlug extends Request implements HasBody
     }
     settings {
       presentationCompletionRequired
+    }
+    product {
+      id
+      name
+      slug
+      status
+      itemType
+      itemId
     }
   }
 }
