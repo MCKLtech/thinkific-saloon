@@ -31,8 +31,8 @@ final class CourseReviews extends Request implements Paginatable
             return new Review(
                 id: $review['id'],
                 rating: $review['rating'],
-                title: $review['title'],
-                review_text: $review['review_text'],
+                title: $review['title'] ?? null,
+                review_text: $review['review_text'] ?? null,
                 user_id: $review['user_id'],
                 course_id: $review['course_id'],
                 approved: $review['approved'],

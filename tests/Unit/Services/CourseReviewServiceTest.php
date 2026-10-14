@@ -70,4 +70,27 @@ class CourseReviewServiceTest extends TestCase
         $this->assertCount(2, $result);
         $this->assertInstanceOf(Review::class, $result[0]);
     }
+
+    public function test_review_with_null_title_and_text_hydrates(): void
+    {
+        // Live data contains reviews with title/review_text = null; hydration
+        // must not crash on them (observed on a real site).
+        $reviews = [$this->mockReviewData(['id' => 7, 'title' => null, 'review_text' => null])];
+
+        $this->mockGlobalRequests([
+            CourseReviews::class => MockResponse::make([
+                'items' => $reviews,
+                'meta' => ['pagination' => [
+                    'current_page' => 1, 'next_page' => null, 'prev_page' => 0,
+                    'total_pages' => 1, 'total_items' => 1, 'entries_info' => '1-1 of 1',
+                ]],
+            ], 200),
+        ]);
+
+        $result = iterator_to_array($this->service->course_reviews->reviews(1)->items());
+
+        $this->assertCount(1, $result);
+        $this->assertNull($result[0]->title);
+        $this->assertNull($result[0]->review_text);
+    }
 }
