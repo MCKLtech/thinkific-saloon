@@ -26,11 +26,12 @@ class GroupService extends Resource
      * Return Thinkific Groups in the Site
      *
      * @param int $per_page
+     * @param array $filter
      * @return Paginator
      */
-    public function groups(int $per_page = 100): Paginator
+    public function groups(int $per_page = 100, array $filter = []): Paginator
     {
-        $groups = new Groups($per_page);
+        $groups = new Groups($per_page, $filter);
 
         return $groups->paginate($this->connector);
     }

@@ -2,6 +2,7 @@
 
 namespace WooNinja\ThinkificSaloon\Tests\GraphQL\Services;
 
+use Saloon\Http\Faking\MockClient;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Groups\Group;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Users\User;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Groups\Groups;
@@ -76,6 +77,95 @@ class GroupServiceTest extends GraphQLTestCase
         $items = iterator_to_array($this->gql->groups->groups()->items());
 
         $this->assertEmpty($items);
+    }
+
+    // -------------------------------------------------------------------------
+    // groups() — filter forwarding
+    // -------------------------------------------------------------------------
+
+    public function test_groups_forwards_ids_filter(): void
+    {
+        $this->mockGql([
+            Groups::class => $this->gqlResponse([
+                'site' => ['groups' => $this->gqlConnection([$this->gqlGroupNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->groups->groups(filter: ['ids' => ['1', '2']])->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Groups $request) => $request->body()->all()['variables']['filter'] === ['ids' => ['1', '2']]
+        );
+    }
+
+    public function test_groups_forwards_name_filter(): void
+    {
+        $this->mockGql([
+            Groups::class => $this->gqlResponse([
+                'site' => ['groups' => $this->gqlConnection([$this->gqlGroupNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->groups->groups(filter: ['name' => 'Cohort'])->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Groups $request) => $request->body()->all()['variables']['filter'] === ['name' => 'Cohort']
+        );
+    }
+
+    public function test_groups_forwards_has_products_filter(): void
+    {
+        $this->mockGql([
+            Groups::class => $this->gqlResponse([
+                'site' => ['groups' => $this->gqlConnection([$this->gqlGroupNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->groups->groups(filter: ['hasProducts' => true])->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Groups $request) => $request->body()->all()['variables']['filter'] === ['hasProducts' => true]
+        );
+    }
+
+    public function test_groups_empty_filter_sends_null(): void
+    {
+        $this->mockGql([
+            Groups::class => $this->gqlResponse([
+                'site' => ['groups' => $this->gqlConnection([$this->gqlGroupNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->groups->groups()->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Groups $request) => $request->body()->all()['variables']['filter'] === null
+        );
+    }
+
+    public function test_groups_null_filter_entries_are_dropped(): void
+    {
+        $this->mockGql([
+            Groups::class => $this->gqlResponse([
+                'site' => ['groups' => $this->gqlConnection([$this->gqlGroupNode()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->groups->groups(filter: ['name' => 'Cohort', 'hasProducts' => null])->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Groups $request) => $request->body()->all()['variables']['filter'] === ['name' => 'Cohort']
+        );
+    }
+
+    public function test_groups_query_declares_filter_variable_and_keeps_per_page(): void
+    {
+        $body = (new Groups())->body()->all();
+
+        $this->assertStringContainsString('$filter: GroupFilterInput', $body['query']);
+        $this->assertStringContainsString('groups(first: $first, after: $after, filter: $filter)', $body['query']);
+        $this->assertSame(100, $body['variables']['first']);
+        $this->assertNull($body['variables']['filter']);
     }
 
     // -------------------------------------------------------------------------

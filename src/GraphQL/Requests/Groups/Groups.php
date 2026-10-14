@@ -24,7 +24,8 @@ final class Groups extends Request implements HasBody, HasRequestPagination, Pag
     use HasJsonBody;
 
     public function __construct(
-        private readonly int $per_page = 100
+        private readonly int $per_page = 100,
+        private readonly array $filter = []
     )
     {
     }
@@ -47,12 +48,13 @@ final class Groups extends Request implements HasBody, HasRequestPagination, Pag
 
     protected function defaultBody(): array
     {
+        $filter = array_filter($this->filter, fn ($v) => ! is_null($v));
 
         return [
             'query' => '
-        query ThinkificSiteGroups($first: Int, $after: String) {
+        query ThinkificSiteGroups($first: Int, $after: String, $filter: GroupFilterInput) {
   site {
-    groups(first: $first, after: $after) {
+    groups(first: $first, after: $after, filter: $filter) {
       nodes {
         name
         id
@@ -69,7 +71,8 @@ final class Groups extends Request implements HasBody, HasRequestPagination, Pag
 }',
             'variables' => [
                 'first' => $this->per_page,
-                'after' => $this->after
+                'after' => $this->after,
+                'filter' => empty($filter) ? null : $filter
             ]
         ];
 
