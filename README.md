@@ -346,14 +346,20 @@ integration bugs, so both are documented here.
 - **REST Admin API v1** ([`thinkific-rest-admin-api-v1.yaml`](thinkific-rest-admin-api-v1.yaml)):
   integer IDs, addressed in the path, e.g. `/courses/1264768`.
 - **GraphQL `stable`** ([`thinkific-unified-graph@stable-production.json`](thinkific-unified-graph@stable-production.json)):
-  `ID` scalars. For users, courses and groups this is the **same numeric id as
-  REST** (the SDK types it `int` on both sides); users additionally expose a
-  global `gid` (`gid://thinkific/User/<id>`) which is what `user(gid:)` expects.
-  Community / space / post IDs are opaque strings — pass them back verbatim,
-  never parse or re-derive them.
+  every id comes back as a **string**. For users, courses and groups that string
+  is the **same numeric id as REST** (verified live); users additionally expose a
+  `gid` — an opaque, non-numeric identifier (e.g. `01EZZJCZHJR7W2H3Q8X6SQ4JFK`),
+  which is what `user(gid:)` expects. Community, space and post ids are numeric
+  strings today but should be treated as opaque — pass them back verbatim.
 
 > **Auth differs too.** REST accepts an API key + subdomain *or* an OAuth token.
 > **GraphQL requires OAuth** — an API key will not work there.
+>
+> **Two GraphQL rules, verified live.** Every operation must be **named**
+> (otherwise `UNNAMED_OPERATION`) — the SDK already names every query and
+> mutation. And `site.quizSubmissions` scans the whole site, so an unfiltered (or
+> loosely filtered) call can come back as a `GATEWAY_TIMEOUT`; always pass a
+> narrow `QuizSubmissionFilter` (`userIds` / `groupIds`).
 
 ### REST: how the objects relate
 
@@ -397,16 +403,20 @@ productable_id: $product->productable_id, ...))`.
 
 | Object | Key fields | Notes |
 | --- | --- | --- |
-| **User** | `id`, `gid`, `email` | `user(gid:)` takes `gid`; `userByEmail(email:)` takes the email. `id` == REST `User.id` |
+| **User** | `id`, `gid`, `email` | `user(gid:)` takes the opaque `gid` (not a numeric id); `userByEmail(email:)` takes the email. `id` == REST `User.id` |
 | **Course** | `id`, `slug` | `course(id:)` / `courseBySlug(slug:)`. `id` == REST `Course.id` |
 | **Product** | `id`, `itemId` / `productableId`, `itemType` / `productableType`, `item` | `itemId` === REST `Product.productable_id`; `item` is the linked `Course`/`Bundle` |
 | **Group** | `id`, `name`, `users` | `group(id:)`. `id` == REST `Group.id` |
-| **Community** | `id`, `slug`, `posts`, `spaces`, `members` | `site.communities` lists them; `id` is opaque |
-| **Space** | `id`, `community`, `posts` | `space(id:)`; `id` is opaque |
-| **Post** | `id`, `author` (`User`), `replies` (`PostConnection`), `depth`, `replyCount` | replies are themselves `Post`s — `depth` marks nesting; `id` is opaque |
+| **Community** | `id`, `slug`, `posts`, `spaces`, `members` | `site.communities` lists them; `id` is a numeric string (treat as opaque) |
+| **Space** | `id`, `community`, `posts` | `space(id:)`; `id` is a numeric string (treat as opaque) |
+| **Post** | `id`, `author` (`User`), `replies` (`PostConnection`), `depth`, `replyCount` | replies are themselves `Post`s — `depth` marks nesting; `author` may be null; `id` is a numeric string (treat as opaque) |
 | **CertificateRecord** | `id`, `issuedId` (= credential id), `user`, `course` | `issuedId` is the credential string the SDK surfaces as `Certificate::$credential_id` |
 | **Assignment submission** | `id`, `user` | course/chapter/lesson via `assignment.lesson.chapter.course.product` |
 | **Quiz submission** | `id`, `quiz { id }`, `user` | — |
+
+> **Casing differs between the APIs.** REST returns `productable_type` as
+> `"Course"`, while GraphQL returns the equivalent `itemType` / `productableType`
+> as `"COURSE"`.
 
 ### Which ID to use, at a glance
 
@@ -416,7 +426,7 @@ productable_id: $product->productable_id, ...))`.
 | Enrol a user in a bundle | the Bundle's `productable_id` |
 | Fetch a user (GraphQL) | `User.gid` for `user(gid:)`, or the email for `userByEmail(email:)` |
 | Relate a GraphQL product to its course | `Product.itemId` (== REST `Product.productable_id`) |
-| Cross-reference the two APIs | `Course.id`, `User.id`, `Group.id` are the same numeric value in REST and GraphQL |
+| Cross-reference the two APIs | `Course.id`, `User.id`, `Group.id` are the same numeric value in REST and GraphQL (verified live) |
 | Community post / reply / space | the opaque `ID` returned by GraphQL, passed straight back |
 
 ## Linking Products, Courses and Enrollments
