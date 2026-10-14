@@ -68,7 +68,17 @@ final class Assignments extends Request implements HasBody, HasRequestPagination
             reviewed_at: is_null($submission['node']['reviewedAt']) ? null : Carbon::parse($submission['node']['reviewedAt']),
             updated_at: Carbon::parse($submission['node']['updatedAt']),
             created_at: Carbon::parse($submission['node']['createdAt']),
-            user: $user
+            user: $user,
+            previousSubmissionCount: (int) ($submission['node']['previousSubmissionCount'] ?? 0),
+            reviewer: isset($submission['node']['reviewer']) ? new User(
+                id: $submission['node']['reviewer']['id'],
+                email: $submission['node']['reviewer']['email'] ?? null,
+                gid: $submission['node']['reviewer']['gid'] ?? null,
+                first_name: $submission['node']['reviewer']['firstName'] ?? null,
+                last_name: $submission['node']['reviewer']['lastName'] ?? null,
+                has_admin_role: $submission['node']['reviewer']['hasAdminRole'] ?? null,
+                custom_profile_fields: $submission['node']['reviewer']['customProfileFields'] ?? null,
+            ) : null,
         ), $edges);
     }
 
@@ -97,6 +107,14 @@ final class Assignments extends Request implements HasBody, HasRequestPagination
             type
             url
           }
+          reviewer {
+            id
+            gid
+            email
+            firstName
+            lastName
+          }
+          previousSubmissionCount
           id
           reviewedAt
           status

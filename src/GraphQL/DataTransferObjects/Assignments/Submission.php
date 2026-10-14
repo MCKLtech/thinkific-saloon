@@ -23,6 +23,8 @@ final class Submission
         public Carbon  $updated_at,
         public Carbon  $created_at,
         public ?User   $user = null,
+        public int     $previousSubmissionCount = 0,
+        public ?User   $reviewer = null,
     )
     {
     }
@@ -45,5 +47,10 @@ final class Submission
     public function isPending(): bool
     {
         return $this->status === 'PENDING';
+    }
+
+    public function isSuperseded(): bool
+    {
+        return $this->status === 'SUPERSEDED';
     }
 }

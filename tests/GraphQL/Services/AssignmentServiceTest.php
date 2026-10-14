@@ -5,17 +5,117 @@ namespace WooNinja\ThinkificSaloon\Tests\GraphQL\Services;
 use Carbon\Carbon;
 use Saloon\Enums\Method;
 use Saloon\Http\Faking\MockClient;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\AssignmentSubmissionHistory;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\CurrentSubmission;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\Enums\AssignmentStatus;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\Enums\SubmissionFeedbackEmailContext;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\Submission;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\SubmissionFeedbackEmail;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\SubmissionFile;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\SubmissionVersion;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\UpdateAssignment;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Users\User;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Assignments\Assignments;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Assignments\SubmissionHistory;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Assignments\Update;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Users\Assignments as UserAssignments;
 use WooNinja\ThinkificSaloon\Tests\GraphQL\GraphQLTestCase;
 
 class AssignmentServiceTest extends GraphQLTestCase
 {
+    /**
+     * A submission node that also carries the fields added to the Assignments
+     * query refresh: previousSubmissionCount and the reviewer user.
+     */
+    private function gqlSubmissionNodeWithReviewer(array $overrides = []): array
+    {
+        return array_merge($this->gqlSubmissionNodeWithUser(), [
+            'previousSubmissionCount' => 2,
+            'reviewer'                => [
+                'id'        => 7,
+                'gid'       => 'gid://thinkific/User/7',
+                'email'     => 'reviewer@example.com',
+                'firstName' => 'Rita',
+                'lastName'  => 'Reviewer',
+            ],
+        ], $overrides);
+    }
+
+    /**
+     * An assignmentSubmissionHistory node exactly as SubmissionHistory expects
+     * it: labels, current submission, and versioned submissions with feedback
+     * emails.
+     */
+    private function gqlHistoryNode(array $overrides = []): array
+    {
+        return array_merge([
+            'assignmentTitle'         => 'Essay 1',
+            'chapterName'             => 'Chapter 1',
+            'courseName'              => 'Intro to PHP',
+            'previousSubmissionCount' => 3,
+            'user'                    => [
+                'id'        => 1,
+                'gid'       => 'gid://thinkific/User/1',
+                'email'     => 'bob@example.com',
+                'firstName' => 'Bob',
+                'lastName'  => 'Smith',
+            ],
+            'currentSubmission'       => [
+                'id'                      => 501,
+                'status'                  => 'PENDING',
+                'createdAt'               => '2024-03-01T09:00:00Z',
+                'updatedAt'               => '2024-03-02T09:00:00Z',
+                'reviewedAt'              => null,
+                'previousSubmissionCount' => 3,
+                'file'                    => [
+                    'name'    => 'current.pdf',
+                    'rawSize' => 2048,
+                    'size'    => '2 KB',
+                    'type'    => 'application/pdf',
+                    'url'     => 'https://example.com/files/current.pdf',
+                ],
+                'reviewer'                => null,
+            ],
+            'submissions'             => [[
+                'id'            => 'sub_1',
+                'attemptNumber' => 1,
+                'status'        => 'SUPERSEDED',
+                'createdAt'     => '2024-01-01T09:00:00Z',
+                'reviewedAt'    => '2024-01-02T09:00:00Z',
+                'file'          => [
+                    'name'    => 'v1.pdf',
+                    'rawSize' => 1024,
+                    'size'    => '1 KB',
+                    'type'    => 'application/pdf',
+                    'url'     => 'https://example.com/files/v1.pdf',
+                ],
+                'reviewer'      => [
+                    'id'        => 7,
+                    'gid'       => 'gid://thinkific/User/7',
+                    'email'     => 'reviewer@example.com',
+                    'firstName' => 'Rita',
+                    'lastName'  => 'Reviewer',
+                ],
+                'emails'        => [[
+                    'id'                       => 'em_1',
+                    'subject'                  => 'Your submission',
+                    'snippet'                  => 'Nice work',
+                    'bodyHtml'                 => '<p>Nice work</p>',
+                    'context'                  => 'REVIEW',
+                    'emailDeliveryInstanceId'  => 'edi_1',
+                    'sentAt'                   => '2024-01-02T10:00:00Z',
+                    'sender'                   => [
+                        'id'        => 7,
+                        'gid'       => 'gid://thinkific/User/7',
+                        'email'     => 'reviewer@example.com',
+                        'firstName' => 'Rita',
+                        'lastName'  => 'Reviewer',
+                    ],
+                ]],
+            ]],
+        ], $overrides);
+    }
+
     // -------------------------------------------------------------------------
     // assignments() — site-level, with optional user filter
     // -------------------------------------------------------------------------
@@ -251,5 +351,253 @@ class AssignmentServiceTest extends GraphQLTestCase
         MockClient::getGlobal()->assertSent(
             fn (Update $request) => $request->getMethod() === Method::POST
         );
+    }
+
+    // -------------------------------------------------------------------------
+    // SUPERSEDED status + previousSubmissionCount / reviewer mapping
+    // -------------------------------------------------------------------------
+
+    public function test_superseded_status_maps_and_is_superseded(): void
+    {
+        $this->mockGql([
+            Assignments::class => $this->gqlResponse([
+                'site' => ['assignmentSubmissions' => $this->gqlEdgeConnection([
+                    $this->gqlSubmissionNodeWithUser(['status' => 'SUPERSEDED']),
+                ])],
+            ]),
+        ]);
+
+        $item = iterator_to_array($this->gql->assignments->assignments()->items())[0];
+
+        $this->assertEquals('SUPERSEDED', $item->status);
+        $this->assertTrue($item->isSuperseded());
+        $this->assertFalse($item->isPending());
+    }
+
+    public function test_site_assignments_maps_previous_submission_count_and_reviewer(): void
+    {
+        $this->mockGql([
+            Assignments::class => $this->gqlResponse([
+                'site' => ['assignmentSubmissions' => $this->gqlEdgeConnection([
+                    $this->gqlSubmissionNodeWithReviewer(),
+                ])],
+            ]),
+        ]);
+
+        $item = iterator_to_array($this->gql->assignments->assignments()->items())[0];
+
+        $this->assertSame(2, $item->previousSubmissionCount);
+        $this->assertInstanceOf(User::class, $item->reviewer);
+        $this->assertEquals(7, $item->reviewer->id);
+        $this->assertEquals('reviewer@example.com', $item->reviewer->email);
+    }
+
+    public function test_site_assignments_defaults_previous_count_and_reviewer_when_absent(): void
+    {
+        // gqlSubmissionNodeWithUser() carries neither previousSubmissionCount
+        // nor reviewer.
+        $this->mockGql([
+            Assignments::class => $this->gqlResponse([
+                'site' => ['assignmentSubmissions' => $this->gqlEdgeConnection([
+                    $this->gqlSubmissionNodeWithUser(),
+                ])],
+            ]),
+        ]);
+
+        $item = iterator_to_array($this->gql->assignments->assignments()->items())[0];
+
+        $this->assertSame(0, $item->previousSubmissionCount);
+        $this->assertNull($item->reviewer);
+    }
+
+    public function test_user_assignments_maps_previous_count_and_reviewer(): void
+    {
+        $userNode = array_merge($this->gqlUserMinimal(['id' => 99, 'email' => 'dana@example.com']), [
+            'hasAdminRole'          => false,
+            'customProfileFields'   => null,
+            'assignmentSubmissions' => $this->gqlEdgeConnection([
+                $this->gqlSubmissionNodeWithReviewer(),
+            ]),
+        ]);
+
+        $this->mockGql([
+            UserAssignments::class => $this->gqlResponse(['user' => $userNode]),
+        ]);
+
+        $item = iterator_to_array($this->gql->users->assignments('gid://thinkific/User/99')->items())[0];
+
+        $this->assertSame(2, $item->previousSubmissionCount);
+        $this->assertInstanceOf(User::class, $item->reviewer);
+        $this->assertSame(7, $item->reviewer->id);
+    }
+
+    // -------------------------------------------------------------------------
+    // assignments() filter construction
+    // -------------------------------------------------------------------------
+
+    public function test_assignments_latest_only_true_sets_latest_only_filter(): void
+    {
+        $this->mockGql([
+            Assignments::class => $this->gqlResponse([
+                'site' => ['assignmentSubmissions' => $this->gqlEdgeConnection([
+                    $this->gqlSubmissionNodeWithUser(),
+                ])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->assignments->assignments(latest_only: true)->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Assignments $request) => $request->body()->all()['variables']['filter'] === ['latestOnly' => true]
+        );
+    }
+
+    public function test_assignments_latest_only_false_omits_filter(): void
+    {
+        $this->mockGql([
+            Assignments::class => $this->gqlResponse([
+                'site' => ['assignmentSubmissions' => $this->gqlEdgeConnection([
+                    $this->gqlSubmissionNodeWithUser(),
+                ])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->assignments->assignments()->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Assignments $request) => $request->body()->all()['variables']['filter'] === null
+        );
+    }
+
+    public function test_assignments_forwards_filter_array_as_the_filter_variable(): void
+    {
+        $this->mockGql([
+            Assignments::class => $this->gqlResponse([
+                'site' => ['assignmentSubmissions' => $this->gqlEdgeConnection([
+                    $this->gqlSubmissionNodeWithUser(),
+                ])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->assignments->assignments(filter: ['statuses' => ['PENDING']])->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Assignments $request) => $request->body()->all()['variables']['filter'] === ['statuses' => ['PENDING']]
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // submissionHistory()
+    // -------------------------------------------------------------------------
+
+    public function test_submission_history_maps_the_history_dto(): void
+    {
+        $this->mockGql([
+            SubmissionHistory::class => $this->gqlResponse([
+                'assignmentSubmissionHistory' => $this->gqlHistoryNode(),
+            ]),
+        ]);
+
+        $history = $this->gql->assignments->submissionHistory('101', '1');
+
+        $this->assertInstanceOf(AssignmentSubmissionHistory::class, $history);
+        $this->assertSame(3, $history->previousSubmissionCount);
+        $this->assertEquals('Essay 1', $history->assignmentTitle);
+        $this->assertEquals('Chapter 1', $history->chapterName);
+        $this->assertEquals('Intro to PHP', $history->courseName);
+        $this->assertInstanceOf(User::class, $history->user);
+        $this->assertEquals(1, $history->user->id);
+
+        $this->assertInstanceOf(CurrentSubmission::class, $history->currentSubmission);
+        $this->assertSame('501', $history->currentSubmission->id);
+        $this->assertEquals('PENDING', $history->currentSubmission->status);
+        $this->assertInstanceOf(SubmissionFile::class, $history->currentSubmission->file);
+        $this->assertEquals('current.pdf', $history->currentSubmission->file->name);
+        $this->assertNull($history->currentSubmission->reviewer);
+
+        $this->assertCount(1, $history->submissions);
+        $version = $history->submissions[0];
+        $this->assertInstanceOf(SubmissionVersion::class, $version);
+        $this->assertEquals('sub_1', $version->id);
+        $this->assertSame(1, $version->attemptNumber);
+        $this->assertEquals('SUPERSEDED', $version->status);
+        $this->assertInstanceOf(SubmissionFile::class, $version->file);
+        $this->assertInstanceOf(User::class, $version->reviewer);
+        $this->assertInstanceOf(Carbon::class, $version->createdAt);
+
+        $this->assertCount(1, $version->emails);
+        $email = $version->emails[0];
+        $this->assertInstanceOf(SubmissionFeedbackEmail::class, $email);
+        $this->assertEquals('em_1', $email->id);
+        $this->assertSame(SubmissionFeedbackEmailContext::REVIEW, $email->context);
+        $this->assertEquals('edi_1', $email->emailDeliveryInstanceId);
+        $this->assertInstanceOf(Carbon::class, $email->sentAt);
+        $this->assertInstanceOf(User::class, $email->sender);
+
+        // Request variables carry the assignment/user ids.
+        MockClient::getGlobal()->assertSent(function (SubmissionHistory $request) {
+            $variables = $request->body()->all()['variables'];
+
+            return $variables === ['assignmentId' => '101', 'userId' => '1'];
+        });
+    }
+
+    public function test_submission_history_handles_empty_and_null_fields(): void
+    {
+        $node = $this->gqlHistoryNode([
+            'previousSubmissionCount' => null,
+            'currentSubmission'       => null,
+            'submissions'             => [[
+                'id'            => 'sub_x',
+                'attemptNumber' => null,
+                'status'        => null,
+                'file'          => null,
+                'reviewer'      => null,
+                'emails'        => [[
+                    'id'      => 'em_x',
+                    'context' => 'SOME_UNKNOWN_CONTEXT',
+                    'sender'  => null,
+                ]],
+            ]],
+        ]);
+
+        $this->mockGql([
+            SubmissionHistory::class => $this->gqlResponse([
+                'assignmentSubmissionHistory' => $node,
+            ]),
+        ]);
+
+        $history = $this->gql->assignments->submissionHistory('101', '1');
+
+        // Null previousSubmissionCount coalesces to the int default.
+        $this->assertSame(0, $history->previousSubmissionCount);
+        $this->assertNull($history->currentSubmission);
+
+        $version = $history->submissions[0];
+        $this->assertSame(0, $version->attemptNumber);
+        $this->assertNull($version->status);
+        $this->assertNull($version->file);
+        $this->assertNull($version->reviewer);
+        $this->assertNull($version->createdAt);
+
+        $this->assertCount(1, $version->emails);
+        $this->assertNull($version->emails[0]->context);
+        $this->assertNull($version->emails[0]->sender);
+    }
+
+    public function test_submission_history_handles_no_submissions(): void
+    {
+        $node = $this->gqlHistoryNode(['submissions' => [], 'currentSubmission' => null]);
+
+        $this->mockGql([
+            SubmissionHistory::class => $this->gqlResponse([
+                'assignmentSubmissionHistory' => $node,
+            ]),
+        ]);
+
+        $history = $this->gql->assignments->submissionHistory('101', '1');
+
+        $this->assertSame([], $history->submissions);
+        $this->assertNull($history->currentSubmission);
     }
 }

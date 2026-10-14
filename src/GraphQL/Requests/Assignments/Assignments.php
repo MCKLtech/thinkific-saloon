@@ -28,6 +28,8 @@ final class Assignments extends Request implements HasBody, HasRequestPagination
     public function __construct(
         private readonly int  $per_page = 50,
         private readonly ?int $user_id = null,
+        private readonly array $filter = [],
+        private readonly bool $latest_only = false,
     )
     {
     }
@@ -64,23 +66,37 @@ final class Assignments extends Request implements HasBody, HasRequestPagination
                 last_name: $submission['node']['user']['lastName'],
                 has_admin_role: $submission['node']['user']['hasAdminRole'] ?? null,
                 custom_profile_fields: $submission['node']['user']['customProfileFields'] ?? null,
-            )
+            ),
+            previousSubmissionCount: (int) ($submission['node']['previousSubmissionCount'] ?? 0),
+            reviewer: isset($submission['node']['reviewer']) ? new User(
+                id: $submission['node']['reviewer']['id'],
+                email: $submission['node']['reviewer']['email'] ?? null,
+                gid: $submission['node']['reviewer']['gid'] ?? null,
+                first_name: $submission['node']['reviewer']['firstName'] ?? null,
+                last_name: $submission['node']['reviewer']['lastName'] ?? null,
+                has_admin_role: $submission['node']['reviewer']['hasAdminRole'] ?? null,
+                custom_profile_fields: $submission['node']['reviewer']['customProfileFields'] ?? null,
+            ) : null,
         ), $edges);
     }
 
     protected function defaultBody(): array
     {
+        $filter = array_filter($this->filter, fn($value) => !is_null($value));
+
+        if (is_numeric($this->user_id)) {
+            $filter['userIds'] = [(string)$this->user_id]; // Ensure it's a string as per the expected JSON output
+        }
+
+        if ($this->latest_only) {
+            $filter['latestOnly'] = true;
+        }
+
         $variables = [
             'first' => $this->per_page,
             'after' => $this->after,
-            'filter' => null
+            'filter' => empty($filter) ? null : $filter,
         ];
-
-        if (is_numeric($this->user_id)) {
-            $variables['filter'] = [
-                'userIds' => (string)$this->user_id // Ensure it's a string as per the expected JSON output
-            ];
-        }
 
         return [
             'query' => 'query StudentsAssignmentSubmissions($first: Int, $after: String, $filter: AssignmentSubmissionFilter) {
@@ -106,6 +122,14 @@ final class Assignments extends Request implements HasBody, HasRequestPagination
             firstName
             lastName
           }
+          reviewer {
+            id
+            gid
+            email
+            firstName
+            lastName
+          }
+          previousSubmissionCount
           id
           reviewedAt
           status

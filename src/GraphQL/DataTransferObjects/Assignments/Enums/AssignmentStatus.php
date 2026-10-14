@@ -7,4 +7,5 @@ enum AssignmentStatus: string
     case APPROVED = 'APPROVED';
     case REJECTED = 'REJECTED';
     case PENDING = 'PENDING';
+    case SUPERSEDED = 'SUPERSEDED';
 }
