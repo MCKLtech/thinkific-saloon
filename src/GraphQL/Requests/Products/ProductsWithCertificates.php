@@ -23,7 +23,9 @@ final class ProductsWithCertificates extends Request implements HasBody, HasRequ
     use HasJsonBody;
 
     public function __construct(
-        private readonly int $per_page = 100
+        private readonly int $per_page = 100,
+        private readonly array $filter = [],
+        private readonly array $orderBy = [],
     )
     {
     }
@@ -62,11 +64,14 @@ final class ProductsWithCertificates extends Request implements HasBody, HasRequ
 
     protected function defaultBody(): array
     {
+        $filter = array_filter($this->filter, fn ($v) => ! is_null($v));
+        $orderBy = array_filter($this->orderBy, fn ($v) => ! is_null($v));
+
         return [
             'query' => '
-        query FindProductsWithCertificates($first: Int, $after: String) {
+        query FindProductsWithCertificates($first: Int, $after: String, $filter: ProductFilter, $orderBy: ProductOrderBy) {
   site {
-    products(first: $first, after: $after) {
+    products(first: $first, after: $after, filter: $filter, orderBy: $orderBy) {
       edges {
         node {
           id
@@ -96,7 +101,9 @@ final class ProductsWithCertificates extends Request implements HasBody, HasRequ
 ',
             'variables' => [
                 'first' => $this->per_page,
-                'after' => $this->after
+                'after' => $this->after,
+                'filter' => empty($filter) ? null : $filter,
+                'orderBy' => empty($orderBy) ? null : $orderBy,
             ]
         ];
     }

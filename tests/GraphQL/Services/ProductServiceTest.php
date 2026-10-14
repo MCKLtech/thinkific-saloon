@@ -4,6 +4,7 @@ namespace WooNinja\ThinkificSaloon\Tests\GraphQL\Services;
 
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Products\Product;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Products\ProductsWithCertificates;
+use Saloon\Http\Faking\MockClient;
 use WooNinja\ThinkificSaloon\Tests\GraphQL\GraphQLTestCase;
 
 class ProductServiceTest extends GraphQLTestCase
@@ -167,5 +168,148 @@ class ProductServiceTest extends GraphQLTestCase
         $this->assertCount(2, $items);
         $this->assertEquals('Course A', $items[0]->name);
         $this->assertEquals('Course B', $items[1]->name);
+    }
+
+    // -------------------------------------------------------------------------
+    // Filter / orderBy forwarding
+    // -------------------------------------------------------------------------
+
+    public function test_forwards_filter_and_order_by_variables(): void
+    {
+        $this->mockGql([
+            ProductsWithCertificates::class => $this->gqlResponse([
+                'site' => ['products' => $this->gqlEdgeConnection([$this->gqlProductWithCertificates()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->products->productsWithCertificates(
+            filter: ['productType' => ['COURSE']],
+            orderBy: ['field' => 'NAME', 'direction' => 'ASC'],
+        )->items());
+
+        MockClient::getGlobal()->assertSent(function (ProductsWithCertificates $request) {
+            $body = $request->body()->all();
+
+            return $body['variables']['filter'] === ['productType' => ['COURSE']]
+                && $body['variables']['orderBy'] === ['field' => 'NAME', 'direction' => 'ASC']
+                && str_contains($body['query'], 'filter: $filter, orderBy: $orderBy')
+                && str_contains($body['query'], '$filter: ProductFilter, $orderBy: ProductOrderBy');
+        });
+    }
+
+    public function test_sends_null_filter_and_order_by_when_empty(): void
+    {
+        $this->mockGql([
+            ProductsWithCertificates::class => $this->gqlResponse([
+                'site' => ['products' => $this->gqlEdgeConnection([$this->gqlProductWithCertificates()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->products->productsWithCertificates()->items());
+
+        MockClient::getGlobal()->assertSent(function (ProductsWithCertificates $request) {
+            $body = $request->body()->all();
+
+            return array_key_exists('filter', $body['variables'])
+                && $body['variables']['filter'] === null
+                && array_key_exists('orderBy', $body['variables'])
+                && $body['variables']['orderBy'] === null;
+        });
+    }
+
+    public function test_drops_null_entries_from_filter(): void
+    {
+        $this->mockGql([
+            ProductsWithCertificates::class => $this->gqlResponse([
+                'site' => ['products' => $this->gqlEdgeConnection([$this->gqlProductWithCertificates()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->products->productsWithCertificates(
+            filter: ['name' => 'Intro', 'groupIds' => null],
+        )->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (ProductsWithCertificates $request) => $request->body()->all()['variables']['filter'] === ['name' => 'Intro']
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // Filter helpers
+    // -------------------------------------------------------------------------
+
+    public function test_products_in_groups_builds_group_ids_filter(): void
+    {
+        $this->mockGql([
+            ProductsWithCertificates::class => $this->gqlResponse([
+                'site' => ['products' => $this->gqlEdgeConnection([$this->gqlProductWithCertificates()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->products->productsInGroups(['a' => 201, 'b' => 202])->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (ProductsWithCertificates $request) => $request->body()->all()['variables']['filter'] === ['groupIds' => [201, 202]]
+        );
+    }
+
+    public function test_products_by_ids_builds_ids_filter(): void
+    {
+        $this->mockGql([
+            ProductsWithCertificates::class => $this->gqlResponse([
+                'site' => ['products' => $this->gqlEdgeConnection([$this->gqlProductWithCertificates()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->products->productsByIds(['prod_1', 'prod_2'])->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (ProductsWithCertificates $request) => $request->body()->all()['variables']['filter'] === ['ids' => ['prod_1', 'prod_2']]
+        );
+    }
+
+    public function test_products_by_type_accepts_string(): void
+    {
+        $this->mockGql([
+            ProductsWithCertificates::class => $this->gqlResponse([
+                'site' => ['products' => $this->gqlEdgeConnection([$this->gqlProductWithCertificates()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->products->productsByType('COURSE')->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (ProductsWithCertificates $request) => $request->body()->all()['variables']['filter'] === ['productType' => ['COURSE']]
+        );
+    }
+
+    public function test_products_by_type_accepts_array(): void
+    {
+        $this->mockGql([
+            ProductsWithCertificates::class => $this->gqlResponse([
+                'site' => ['products' => $this->gqlEdgeConnection([$this->gqlProductWithCertificates()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->products->productsByType(['COURSE', 'BUNDLE'])->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (ProductsWithCertificates $request) => $request->body()->all()['variables']['filter'] === ['productType' => ['COURSE', 'BUNDLE']]
+        );
+    }
+
+    public function test_helper_forwards_per_page(): void
+    {
+        $this->mockGql([
+            ProductsWithCertificates::class => $this->gqlResponse([
+                'site' => ['products' => $this->gqlEdgeConnection([$this->gqlProductWithCertificates()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->products->productsByType('COURSE', per_page: 25)->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (ProductsWithCertificates $request) => $request->body()->all()['variables']['first'] === 25
+        );
     }
 }
