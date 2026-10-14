@@ -55,7 +55,7 @@ final class Post extends Request implements HasBody
         $replies = $this->lightPostNodeFields();
 
         return [
-            'query' => 'query PostById($id: ID, $repliesFirst: Int, $repliesAfter: String, $orderBy: PostOrderByInput) {
+            'query' => 'query PostById($id: ID!, $repliesFirst: Int, $repliesAfter: String, $orderBy: PostOrderByInput) {
   post(id: $id) {
     ' . $fields . '
     replies(first: $repliesFirst, after: $repliesAfter, orderBy: $orderBy) {

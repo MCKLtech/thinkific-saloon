@@ -51,7 +51,7 @@ final class SpacePosts extends Request implements HasBody, HasRequestPagination,
         $fields  = $this->postNodeFields($this->attachments_per_page);
 
         return [
-            'query' => 'query SpacePosts($spaceId: ID, $first: Int, $after: String, $filter: PostFilterInput, $orderBy: PostOrderByInput) {
+            'query' => 'query SpacePosts($spaceId: ID!, $first: Int, $after: String, $filter: PostFilterInput, $orderBy: PostOrderByInput) {
   space(id: $spaceId) {
     posts(first: $first, after: $after, filter: $filter, orderBy: $orderBy) {
       pageInfo {

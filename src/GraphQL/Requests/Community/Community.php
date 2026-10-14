@@ -48,7 +48,7 @@ final class Community extends Request implements HasBody
     protected function defaultBody(): array
     {
         return [
-            'query' => 'query CommunityById($id: ID) {
+            'query' => 'query CommunityById($id: ID!) {
   community(id: $id) {
     id
     name

@@ -56,7 +56,7 @@ final class Spaces extends Request implements HasBody, HasRequestPagination, Pag
         $orderBy = array_filter($this->orderBy, fn ($v) => ! is_null($v));
 
         return [
-            'query' => 'query CommunitySpaces($communityId: ID, $first: Int, $after: String, $orderBy: CommunitySpaceOrderByInput) {
+            'query' => 'query CommunitySpaces($communityId: ID!, $first: Int, $after: String, $orderBy: CommunitySpaceOrderByInput) {
   community(id: $communityId) {
     spaces(first: $first, after: $after, orderBy: $orderBy) {
       pageInfo {

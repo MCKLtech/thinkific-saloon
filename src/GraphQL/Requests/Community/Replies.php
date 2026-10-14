@@ -51,7 +51,7 @@ final class Replies extends Request implements HasBody, HasRequestPagination, Pa
         $fields  = $this->lightPostNodeFields();
 
         return [
-            'query' => 'query PostReplies($postId: ID, $first: Int, $after: String, $orderBy: PostOrderByInput) {
+            'query' => 'query PostReplies($postId: ID!, $first: Int, $after: String, $orderBy: PostOrderByInput) {
   post(id: $postId) {
     replies(first: $first, after: $after, orderBy: $orderBy) {
       pageInfo {

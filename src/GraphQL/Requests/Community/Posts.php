@@ -55,7 +55,7 @@ final class Posts extends Request implements HasBody, HasRequestPagination, Pagi
         $fields  = $this->postNodeFields($this->attachments_per_page);
 
         return [
-            'query' => 'query CommunityPosts($communityId: ID, $first: Int, $after: String, $filter: PostFilterInput, $orderBy: PostOrderByInput) {
+            'query' => 'query CommunityPosts($communityId: ID!, $first: Int, $after: String, $filter: PostFilterInput, $orderBy: PostOrderByInput) {
   community(id: $communityId) {
     posts(first: $first, after: $after, filter: $filter, orderBy: $orderBy) {
       pageInfo {

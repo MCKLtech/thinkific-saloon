@@ -785,4 +785,36 @@ class CommunityServiceTest extends GraphQLTestCase
             ]
         );
     }
+
+    /**
+     * Regression guard: the refreshed schema types Query.community/post/space
+     * ids as ID! — a nullable ID variable is rejected by the API at runtime
+     * (mock-based tests cannot catch that). Assert the declarations stay non-null.
+     */
+    public function test_community_requests_declare_non_null_id_variables(): void
+    {
+        $queries = [
+            CommunityRequest::class => (new CommunityRequest('1'))->body()->all()['query'],
+            PostRequest::class      => (new PostRequest('1'))->body()->all()['query'],
+            Posts::class            => (new Posts('1'))->body()->all()['query'],
+            Replies::class          => (new Replies('1'))->body()->all()['query'],
+            Spaces::class           => (new Spaces('1'))->body()->all()['query'],
+            SpacePosts::class       => (new SpacePosts('1'))->body()->all()['query'],
+            SpaceRequest::class     => (new SpaceRequest('1'))->body()->all()['query'],
+        ];
+
+        $expected = [
+            CommunityRequest::class => '$id: ID!',
+            PostRequest::class      => '$id: ID!',
+            Posts::class            => '$communityId: ID!',
+            Replies::class          => '$postId: ID!',
+            Spaces::class           => '$communityId: ID!',
+            SpacePosts::class       => '$spaceId: ID!',
+            SpaceRequest::class     => '$id: ID!',
+        ];
+
+        foreach ($queries as $class => $query) {
+            $this->assertStringContainsString($expected[$class], $query, $class);
+        }
+    }
 }
