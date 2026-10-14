@@ -4,9 +4,11 @@ namespace WooNinja\ThinkificSaloon\GraphQL\Services;
 
 
 use Saloon\PaginationPlugin\Paginator;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\AssignmentSubmissionCounts;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\AssignmentSubmissionHistory;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\UpdateAssignment;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Assignments\Assignments;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Assignments\SubmissionCounts;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Assignments\SubmissionHistory;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Assignments\Update;
 
@@ -105,6 +107,19 @@ class AssignmentService extends Resource
     {
         $this->connector
             ->send(new Update($updateAssignment));
+    }
+
+    /**
+     * Return aggregate submission counts for the Site, split by review state.
+     *
+     * @param array $filter AssignmentSubmissionFilter forwarded as a variable
+     * @return AssignmentSubmissionCounts
+     */
+    public function submissionCounts(array $filter = []): AssignmentSubmissionCounts
+    {
+        return $this->connector
+            ->send(new SubmissionCounts($filter))
+            ->dtoOrFail();
     }
 
 

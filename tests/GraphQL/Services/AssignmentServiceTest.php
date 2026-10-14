@@ -5,6 +5,7 @@ namespace WooNinja\ThinkificSaloon\Tests\GraphQL\Services;
 use Carbon\Carbon;
 use Saloon\Enums\Method;
 use Saloon\Http\Faking\MockClient;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\AssignmentSubmissionCounts;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\AssignmentSubmissionHistory;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\CurrentSubmission;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\Enums\AssignmentStatus;
@@ -16,9 +17,11 @@ use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\SubmissionV
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\UpdateAssignment;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Users\User;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Assignments\Assignments;
+use WooNinja\ThinkificSaloon\GraphQL\Requests\Assignments\SubmissionCounts;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Assignments\SubmissionHistory;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Assignments\Update;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Users\Assignments as UserAssignments;
+use WooNinja\ThinkificSaloon\GraphQL\Services\AssignmentService;
 use WooNinja\ThinkificSaloon\Tests\GraphQL\GraphQLTestCase;
 
 class AssignmentServiceTest extends GraphQLTestCase
@@ -749,5 +752,70 @@ class AssignmentServiceTest extends GraphQLTestCase
 
         $this->assertNull($body['variables']['courseIds']);
         $this->assertNull($body['variables']['status']);
+    }
+
+    // -------------------------------------------------------------------------
+    // submissionCounts() — Site aggregate counts
+    // -------------------------------------------------------------------------
+
+    public function test_submission_counts_maps_the_counts_dto(): void
+    {
+        $this->mockGql([
+            SubmissionCounts::class => $this->gqlResponse([
+                'site' => [
+                    'assignmentSubmissionCounts' => [
+                        'pending'  => 7,
+                        'reviewed' => 12,
+                        'total'    => 19,
+                    ],
+                ],
+            ]),
+        ]);
+
+        $counts = (new AssignmentService($this->gql))->submissionCounts();
+
+        $this->assertInstanceOf(AssignmentSubmissionCounts::class, $counts);
+        $this->assertSame(7, $counts->pending);
+        $this->assertSame(12, $counts->reviewed);
+        $this->assertSame(19, $counts->total);
+    }
+
+    public function test_submission_counts_forwards_filter_as_variable(): void
+    {
+        $this->mockGql([
+            SubmissionCounts::class => $this->gqlResponse([
+                'site' => [
+                    'assignmentSubmissionCounts' => ['pending' => 1, 'reviewed' => 2, 'total' => 3],
+                ],
+            ]),
+        ]);
+
+        (new AssignmentService($this->gql))->submissionCounts(['statuses' => ['PENDING']]);
+
+        MockClient::getGlobal()->assertSent(function (SubmissionCounts $request) {
+            $body = $request->body()->all();
+
+            return str_contains($body['query'], 'assignmentSubmissionCounts(filter: $filter)')
+                && $body['variables']['filter'] === ['statuses' => ['PENDING']];
+        });
+    }
+
+    public function test_submission_counts_sends_null_filter_when_empty(): void
+    {
+        $this->mockGql([
+            SubmissionCounts::class => $this->gqlResponse([
+                'site' => [
+                    'assignmentSubmissionCounts' => ['pending' => 0, 'reviewed' => 0, 'total' => 0],
+                ],
+            ]),
+        ]);
+
+        (new AssignmentService($this->gql))->submissionCounts();
+
+        MockClient::getGlobal()->assertSent(function (SubmissionCounts $request) {
+            $variables = $request->body()->all()['variables'];
+
+            return array_key_exists('filter', $variables) && is_null($variables['filter']);
+        });
     }
 }
