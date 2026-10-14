@@ -10,6 +10,7 @@ use WooNinja\ThinkificSaloon\DataTransferObjects\Promotions\CreatePromotion;
 use WooNinja\ThinkificSaloon\DataTransferObjects\Promotions\Promotion;
 use WooNinja\ThinkificSaloon\DataTransferObjects\Promotions\UpdatePromotion;
 use WooNinja\ThinkificSaloon\Requests\Coupons\Coupons;
+use WooNinja\ThinkificSaloon\Requests\Promotions\ByCoupon;
 use WooNinja\ThinkificSaloon\Requests\Promotions\Create;
 use WooNinja\ThinkificSaloon\Requests\Promotions\Delete;
 use WooNinja\ThinkificSaloon\Requests\Promotions\Get;
@@ -102,6 +103,23 @@ class PromotionService extends Resource
     {
         return $this->connector
             ->send(new Delete($promotion_id));
+    }
+
+    /**
+     * Get the Promotion associated with the provided Coupon code
+     * @see https://developers.thinkific.com/api/api-documentation/#/Promotions/getPromotionByCouponCode
+     *
+     * @param int $product_id
+     * @param string $coupon_code
+     * @return Promotion
+     * @throws FatalRequestException
+     * @throws RequestException
+     */
+    public function byCoupon(int $product_id, string $coupon_code): Promotion
+    {
+        return $this->connector
+            ->send(new ByCoupon($product_id, $coupon_code))
+            ->dtoOrFail();
     }
 
 }

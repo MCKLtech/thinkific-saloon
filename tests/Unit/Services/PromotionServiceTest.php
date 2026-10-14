@@ -2,16 +2,19 @@
 
 namespace WooNinja\ThinkificSaloon\Tests\Unit\Services;
 
+use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
 use WooNinja\ThinkificSaloon\DataTransferObjects\Promotions\CreatePromotion;
 use WooNinja\ThinkificSaloon\DataTransferObjects\Promotions\Promotion;
 use WooNinja\ThinkificSaloon\DataTransferObjects\Promotions\UpdatePromotion;
 use WooNinja\ThinkificSaloon\Requests\Coupons\Coupons;
+use WooNinja\ThinkificSaloon\Requests\Promotions\ByCoupon;
 use WooNinja\ThinkificSaloon\Requests\Promotions\Create;
 use WooNinja\ThinkificSaloon\Requests\Promotions\Delete;
 use WooNinja\ThinkificSaloon\Requests\Promotions\Get;
 use WooNinja\ThinkificSaloon\Requests\Promotions\Promotions;
 use WooNinja\ThinkificSaloon\Requests\Promotions\Update;
+use WooNinja\ThinkificSaloon\Services\PromotionService;
 use WooNinja\ThinkificSaloon\Tests\TestCase;
 
 class PromotionServiceTest extends TestCase
@@ -128,5 +131,24 @@ class PromotionServiceTest extends TestCase
         $response = $this->service->promotions->delete(3);
 
         $this->assertTrue($response->successful());
+    }
+
+    public function test_can_get_promotion_by_coupon(): void
+    {
+        $this->mockGlobalRequests([
+            ByCoupon::class => MockResponse::make($this->mockPromotionData(['id' => 8, 'name' => 'Coupon Promo']), 200),
+        ]);
+
+        $promotion = (new PromotionService($this->service))->byCoupon(5, 'SAVE20');
+
+        $this->assertInstanceOf(Promotion::class, $promotion);
+        $this->assertEquals(8, $promotion->id);
+        $this->assertEquals('Coupon Promo', $promotion->name);
+
+        MockClient::getGlobal()->assertSent(function (ByCoupon $request) {
+            $query = $request->query()->all();
+
+            return $query['product_id'] == 5 && $query['coupon_code'] === 'SAVE20';
+        });
     }
 }
