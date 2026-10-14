@@ -3,7 +3,6 @@
 
 namespace WooNinja\ThinkificSaloon\GraphQL\Connectors;
 
-use ReflectionClass;
 use Saloon\Config;
 use Saloon\Contracts\Sender;
 use Saloon\Http\Connector;
@@ -128,11 +127,14 @@ class ThinkificConnector extends Connector
             return $this->limiter_prefix;
         }
 
+        // Namespaced by API so the GraphQL cost limiter can never share a store
+        // key with the REST request limiter (which would make GraphQL spend
+        // instantly exhaust the REST 120/min budget when both share a store).
         if ($this->subdomain !== null) {
-            return $this->subdomain;
+            return "{$this->subdomain}:graphql";
         }
 
-        return (new ReflectionClass($this))->getShortName();
+        return 'thinkific-graphql';
     }
 
     /**

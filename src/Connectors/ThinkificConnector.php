@@ -138,7 +138,9 @@ class ThinkificConnector extends Connector implements HasPagination
     protected function getLimiterPrefix(): ?string
     {
         if (empty($this->limiter_prefix)) {
-            return "{$this->subdomain}";
+            // Namespaced by API so the REST limiter can never share a key with
+            // the GraphQL limiter (which stores cost-points in the same store).
+            return "{$this->subdomain}:rest";
         }
         return $this->limiter_prefix;
     }
