@@ -600,4 +600,154 @@ class AssignmentServiceTest extends GraphQLTestCase
         $this->assertSame([], $history->submissions);
         $this->assertNull($history->currentSubmission);
     }
+
+    // -------------------------------------------------------------------------
+    // assignments() orderBy forwarding
+    // -------------------------------------------------------------------------
+
+    public function test_assignments_forwards_order_by(): void
+    {
+        $this->mockGql([
+            Assignments::class => $this->gqlResponse([
+                'site' => ['assignmentSubmissions' => $this->gqlEdgeConnection([$this->gqlSubmissionNodeWithUser()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->assignments->assignments(
+            orderBy: ['field' => 'STATUS', 'direction' => 'ASC'],
+        )->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Assignments $request) => $request->body()->all()['variables']['orderBy'] === ['field' => 'STATUS', 'direction' => 'ASC']
+        );
+    }
+
+    public function test_assignments_order_by_defaults_to_null(): void
+    {
+        $this->mockGql([
+            Assignments::class => $this->gqlResponse([
+                'site' => ['assignmentSubmissions' => $this->gqlEdgeConnection([$this->gqlSubmissionNodeWithUser()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->assignments->assignments()->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Assignments $request) => $request->body()->all()['variables']['orderBy'] === null
+        );
+    }
+
+    public function test_assignments_order_by_null_entries_are_dropped(): void
+    {
+        $this->mockGql([
+            Assignments::class => $this->gqlResponse([
+                'site' => ['assignmentSubmissions' => $this->gqlEdgeConnection([$this->gqlSubmissionNodeWithUser()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->assignments->assignments(
+            orderBy: ['field' => 'CREATED_AT', 'direction' => null],
+        )->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Assignments $request) => $request->body()->all()['variables']['orderBy'] === ['field' => 'CREATED_AT']
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // assignmentsForCourse() / pendingAssignments() helpers
+    // -------------------------------------------------------------------------
+
+    public function test_assignments_for_course_builds_course_ids_filter(): void
+    {
+        $this->mockGql([
+            Assignments::class => $this->gqlResponse([
+                'site' => ['assignmentSubmissions' => $this->gqlEdgeConnection([$this->gqlSubmissionNodeWithUser()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->assignments->assignmentsForCourse('101')->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Assignments $request) => $request->body()->all()['variables']['filter'] === ['courseIds' => ['101']]
+        );
+    }
+
+    public function test_pending_assignments_builds_statuses_filter(): void
+    {
+        $this->mockGql([
+            Assignments::class => $this->gqlResponse([
+                'site' => ['assignmentSubmissions' => $this->gqlEdgeConnection([$this->gqlSubmissionNodeWithUser()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->assignments->pendingAssignments()->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Assignments $request) => $request->body()->all()['variables']['filter'] === ['statuses' => ['PENDING']]
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // userAssignments() courseIds / status
+    // -------------------------------------------------------------------------
+
+    public function test_user_assignments_forwards_course_ids_and_status(): void
+    {
+        $this->mockGql([
+            Assignments::class => $this->gqlResponse([
+                'site' => ['assignmentSubmissions' => $this->gqlEdgeConnection([$this->gqlSubmissionNodeWithUser()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->assignments->userAssignments(
+            42,
+            course_ids: ['101'],
+            status: 'PENDING',
+        )->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Assignments $request) => $request->body()->all()['variables']['filter'] === [
+                'courseIds' => ['101'],
+                'statuses'  => ['PENDING'],
+                'userIds'   => ['42'],
+            ]
+        );
+    }
+
+    public function test_user_assignments_defaults_filter_to_user_ids_only(): void
+    {
+        $this->mockGql([
+            Assignments::class => $this->gqlResponse([
+                'site' => ['assignmentSubmissions' => $this->gqlEdgeConnection([$this->gqlSubmissionNodeWithUser()])],
+            ]),
+        ]);
+
+        iterator_to_array($this->gql->assignments->userAssignments(42)->items());
+
+        MockClient::getGlobal()->assertSent(
+            fn (Assignments $request) => $request->body()->all()['variables']['filter'] === ['userIds' => ['42']]
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // Users\Assignments request — courseIds / status forwarding
+    // -------------------------------------------------------------------------
+
+    public function test_user_assignments_request_forwards_course_ids_and_status(): void
+    {
+        $body = (new UserAssignments('gid://thinkific/User/1', 50, ['101'], 'PENDING'))->body()->all();
+
+        $this->assertStringContainsString('courseIds: $courseIds, status: $status', $body['query']);
+        $this->assertSame(['101'], $body['variables']['courseIds']);
+        $this->assertSame('PENDING', $body['variables']['status']);
+    }
+
+    public function test_user_assignments_request_defaults_course_ids_and_status_to_null(): void
+    {
+        $body = (new UserAssignments('gid://thinkific/User/1'))->body()->all();
+
+        $this->assertNull($body['variables']['courseIds']);
+        $this->assertNull($body['variables']['status']);
+    }
 }

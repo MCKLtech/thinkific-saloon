@@ -27,6 +27,8 @@ final class Assignments extends Request implements HasBody, HasRequestPagination
     public function __construct(
         private readonly string $gid,
         private readonly int $per_page = 100,
+        private readonly array $course_ids = [],
+        private readonly ?string $status = null,
 
     )
     {
@@ -84,16 +86,17 @@ final class Assignments extends Request implements HasBody, HasRequestPagination
 
     protected function defaultBody(): array
     {
+        $courseIds = array_values(array_filter($this->course_ids, fn ($v) => ! is_null($v)));
 
         return [
-            'query' => 'query AssignmentSubmissions($gid: ID!, $first: Int, $after: String) {
+            'query' => 'query AssignmentSubmissions($gid: ID!, $first: Int, $after: String, $courseIds: [ID!], $status: AssignmentSubmissionStatus) {
   user(gid: $gid) {
     id
     gid
     email
     lastName
     firstName
-    assignmentSubmissions(first: $first, after: $after) {
+    assignmentSubmissions(first: $first, after: $after, courseIds: $courseIds, status: $status) {
       pageInfo {
         endCursor
         hasNextPage
@@ -144,7 +147,9 @@ final class Assignments extends Request implements HasBody, HasRequestPagination
             'variables' => [
                 'gid' => $this->gid,
                 'first' => $this->per_page,
-                'after' => $this->after
+                'after' => $this->after,
+                'courseIds' => empty($courseIds) ? null : $courseIds,
+                'status' => $this->status,
             ]
         ];
     }

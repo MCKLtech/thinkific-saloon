@@ -30,6 +30,7 @@ final class Assignments extends Request implements HasBody, HasRequestPagination
         private readonly ?int $user_id = null,
         private readonly array $filter = [],
         private readonly bool $latest_only = false,
+        private readonly array $orderBy = [],
     )
     {
     }
@@ -83,6 +84,7 @@ final class Assignments extends Request implements HasBody, HasRequestPagination
     protected function defaultBody(): array
     {
         $filter = array_filter($this->filter, fn($value) => !is_null($value));
+        $orderBy = array_filter($this->orderBy, fn($value) => !is_null($value));
 
         if (is_numeric($this->user_id)) {
             $filter['userIds'] = [(string)$this->user_id]; // Ensure it's a string as per the expected JSON output
@@ -96,12 +98,13 @@ final class Assignments extends Request implements HasBody, HasRequestPagination
             'first' => $this->per_page,
             'after' => $this->after,
             'filter' => empty($filter) ? null : $filter,
+            'orderBy' => empty($orderBy) ? null : $orderBy,
         ];
 
         return [
-            'query' => 'query StudentsAssignmentSubmissions($first: Int, $after: String, $filter: AssignmentSubmissionFilter) {
+            'query' => 'query StudentsAssignmentSubmissions($first: Int, $after: String, $filter: AssignmentSubmissionFilter, $orderBy: AssignmentSubmissionOrderBy) {
   site {
-    assignmentSubmissions(first: $first, after: $after, filter: $filter) {
+    assignmentSubmissions(first: $first, after: $after, filter: $filter, orderBy: $orderBy) {
       pageInfo {
         endCursor
         hasNextPage

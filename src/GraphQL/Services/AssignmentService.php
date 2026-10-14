@@ -21,9 +21,9 @@ class AssignmentService extends Resource
      * @param bool $latest_only
      * @return Paginator
      */
-    public function assignments(int $per_page = 50, array $filter = [], bool $latest_only = false): Paginator
+    public function assignments(int $per_page = 50, array $filter = [], bool $latest_only = false, array $orderBy = []): Paginator
     {
-        $assignments = new Assignments($per_page, null, $filter, $latest_only);
+        $assignments = new Assignments($per_page, null, $filter, $latest_only, $orderBy);
 
         return $assignments->paginate($this->connector);
 
@@ -35,14 +35,50 @@ class AssignmentService extends Resource
      * @param int $user_id
      * @param int $per_page
      * @param bool $latest_only
+     * @param array $course_ids
+     * @param string|null $status
      * @return Paginator
      */
-    public function userAssignments(int $user_id, int $per_page = 50, bool $latest_only = false): Paginator
+    public function userAssignments(int $user_id, int $per_page = 50, bool $latest_only = false, array $course_ids = [], ?string $status = null): Paginator
     {
-        $assignments = new Assignments($per_page, $user_id, [], $latest_only);
+        $filter = [];
+
+        $course_ids = array_values(array_filter($course_ids, fn ($v) => ! is_null($v)));
+        if (! empty($course_ids)) {
+            $filter['courseIds'] = $course_ids;
+        }
+
+        if (! is_null($status)) {
+            $filter['statuses'] = [$status];
+        }
+
+        $assignments = new Assignments($per_page, $user_id, $filter, $latest_only);
 
         return $assignments->paginate($this->connector);
 
+    }
+
+    /**
+     * Return the assignment submissions scoped to a single course.
+     *
+     * @param string $course_id
+     * @param int $per_page
+     * @return Paginator
+     */
+    public function assignmentsForCourse(string $course_id, int $per_page = 50): Paginator
+    {
+        return $this->assignments($per_page, ['courseIds' => [$course_id]]);
+    }
+
+    /**
+     * Return the assignment submissions still awaiting review.
+     *
+     * @param int $per_page
+     * @return Paginator
+     */
+    public function pendingAssignments(int $per_page = 50): Paginator
+    {
+        return $this->assignments($per_page, ['statuses' => ['PENDING']]);
     }
 
     /**
