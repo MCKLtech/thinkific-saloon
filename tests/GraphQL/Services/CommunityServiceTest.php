@@ -1090,4 +1090,40 @@ class CommunityServiceTest extends GraphQLTestCase
             'user'        => $this->gqlUserMinimal(),
         ], $overrides);
     }
+
+    // -------------------------------------------------------------------------
+    // Live-verified resolver constraints
+    // -------------------------------------------------------------------------
+
+    public function test_searchable_members_omits_resolver_breaking_date_fields(): void
+    {
+        // Live-verified: requesting activatedAt/expiresAt on searchableMembers
+        // 500s the resolver, so they must not appear in the selection.
+        $body = (new SearchableMembers('com_1'))->body()->all();
+
+        $this->assertStringContainsString('searchableMembers(', $body['query']);
+        $this->assertStringNotContainsString('activatedAt', $body['query']);
+        $this->assertStringNotContainsString('expiresAt', $body['query']);
+    }
+
+    public function test_community_user_requires_id_or_user_id(): void
+    {
+        // Live-verified: communityUser with only communityId 500s; guard locally.
+        $this->expectException(\InvalidArgumentException::class);
+
+        $this->gql->community->communityUser('com_1');
+    }
+
+    public function test_community_user_accepts_user_id(): void
+    {
+        $this->mockGql([
+            CommunityUserRequest::class => $this->gqlResponse([
+                'communityUser' => $this->gqlCommunityUserNode(),
+            ]),
+        ]);
+
+        $user = $this->gql->community->communityUser('com_1', null, '40890581');
+
+        $this->assertInstanceOf(CommunityUserDto::class, $user);
+    }
 }

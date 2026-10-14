@@ -2,6 +2,7 @@
 
 namespace WooNinja\ThinkificSaloon\GraphQL\Services;
 
+use InvalidArgumentException;
 use Saloon\PaginationPlugin\Paginator;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Community\Community as CommunityDto;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Community\CommunityUser as CommunityUserDto;
@@ -407,16 +408,24 @@ class CommunityService extends Resource
     /**
      * Find a single community user.
      *
-     * Look up by community user id ($id) alone, or by $user_id together with
-     * $community_id. Returns null when no community user matches.
+     * Requires an $id (community user id) OR a $user_id. $community_id alone is
+     * not a valid lookup - the API returns a server error for it - so this
+     * throws InvalidArgumentException instead.
      *
      * @param string|null $community_id
      * @param string|null $id
      * @param string|null $user_id
      * @return CommunityUserDto|null
+     * @throws InvalidArgumentException when neither $id nor $user_id is given
      */
     public function communityUser(?string $community_id = null, ?string $id = null, ?string $user_id = null): ?CommunityUserDto
     {
+        if ($id === null && $user_id === null) {
+            throw new InvalidArgumentException(
+                'communityUser() requires an $id or a $user_id; communityId alone is rejected by the API.'
+            );
+        }
+
         return $this->connector
             ->send(new CommunityUserRequest($community_id, $id, $user_id))
             ->dtoOrFail();

@@ -21,6 +21,10 @@ use WooNinja\ThinkificSaloon\GraphQL\Requests\Community\Concerns\MapsPosts;
  * Same light node selection as Members: `community` is left null on the DTO for
  * list results. $search_term, $search_filters and $space_id are optional and
  * forwarded as null when empty.
+ *
+ * NOTE: `activatedAt` / `expiresAt` are deliberately NOT selected here - the
+ * searchableMembers resolver 500s when either is requested (live-verified), so
+ * those DTO fields stay null for search results. Use Members for those.
  */
 final class SearchableMembers extends Request implements HasBody, HasRequestPagination, Paginatable
 {
@@ -75,8 +79,6 @@ final class SearchableMembers extends Request implements HasBody, HasRequestPagi
       }
       nodes {
         id
-        activatedAt
-        expiresAt
         user {
           id
           gid
