@@ -774,12 +774,40 @@
             "deprecationReason": null
           },
           {
+            "name": "previousSubmissionCount",
+            "description": "Number of prior attempts for this learner on the same assignment (sidebar; 0 when this is the first)",
+            "args": [],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "name": "Int",
+                "kind": "SCALAR",
+                "ofType": null
+              }
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
             "name": "reviewedAt",
             "description": "The date the submission was last reviewed",
             "args": [],
             "type": {
               "kind": "SCALAR",
               "name": "DateTime",
+              "ofType": null
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "reviewer",
+            "description": "The admin who last reviewed (approved or rejected) the submission; null for auto-approve and legacy rows",
+            "args": [],
+            "type": {
+              "kind": "OBJECT",
+              "name": "User",
               "ofType": null
             },
             "isDeprecated": false,
@@ -1125,6 +1153,16 @@
             "defaultValue": null
           },
           {
+            "name": "latestOnly",
+            "description": "When true, one row per learner and assignment: the newest attempt by created_at, then id. Applies to Canvas and Classic.",
+            "type": {
+              "kind": "SCALAR",
+              "name": "Boolean",
+              "ofType": null
+            },
+            "defaultValue": null
+          },
+          {
             "name": "search",
             "description": "Free-text search across learner name, assignment title, and course name",
             "type": {
@@ -1172,6 +1210,131 @@
           }
         ],
         "interfaces": null,
+        "enumValues": null,
+        "possibleTypes": null
+      },
+      {
+        "kind": "SCALAR",
+        "name": "Boolean",
+        "description": "The `Boolean` scalar type represents `true` or `false`.",
+        "fields": null,
+        "inputFields": null,
+        "interfaces": null,
+        "enumValues": null,
+        "possibleTypes": null
+      },
+      {
+        "kind": "OBJECT",
+        "name": "AssignmentSubmissionHistory",
+        "description": "Submission versions and email audit for one learner on one assignment",
+        "fields": [
+          {
+            "name": "assignmentTitle",
+            "description": "Assignment title for modal subtitles",
+            "args": [],
+            "type": {
+              "kind": "SCALAR",
+              "name": "String",
+              "ofType": null
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "chapterName",
+            "description": "Chapter name for modal subtitles",
+            "args": [],
+            "type": {
+              "kind": "SCALAR",
+              "name": "String",
+              "ofType": null
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "courseName",
+            "description": "Course name for modal subtitles",
+            "args": [],
+            "type": {
+              "kind": "SCALAR",
+              "name": "String",
+              "ofType": null
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "currentSubmission",
+            "description": "Latest attempt by created_at",
+            "args": [],
+            "type": {
+              "kind": "OBJECT",
+              "name": "AssignmentSubmission",
+              "ofType": null
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "previousSubmissionCount",
+            "description": "Prior attempts count (max(0, totalVersions - 1))",
+            "args": [],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "name": "Int",
+                "kind": "SCALAR",
+                "ofType": null
+              }
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "submissions",
+            "description": "All attempts, newest first for the history modal",
+            "args": [],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "name": null,
+                "kind": "LIST",
+                "ofType": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "SubmissionVersion",
+                    "kind": "OBJECT",
+                    "ofType": null
+                  }
+                }
+              }
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "user",
+            "description": "Learner",
+            "args": [],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "name": "User",
+                "kind": "OBJECT",
+                "ofType": null
+              }
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          }
+        ],
+        "inputFields": null,
+        "interfaces": [],
         "enumValues": null,
         "possibleTypes": null
       },
@@ -1284,6 +1447,12 @@
           {
             "name": "REJECTED",
             "description": "Submission has been rejected",
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "SUPERSEDED",
+            "description": "Submission was replaced by a later attempt and is no longer reviewable",
             "isDeprecated": false,
             "deprecationReason": null
           }
@@ -1436,16 +1605,6 @@
         ],
         "inputFields": null,
         "interfaces": [],
-        "enumValues": null,
-        "possibleTypes": null
-      },
-      {
-        "kind": "SCALAR",
-        "name": "Boolean",
-        "description": "The `Boolean` scalar type represents `true` or `false`.",
-        "fields": null,
-        "inputFields": null,
-        "interfaces": null,
         "enumValues": null,
         "possibleTypes": null
       },
@@ -3082,6 +3241,16 @@
               }
             },
             "defaultValue": null
+          },
+          {
+            "name": "usedForMemberships",
+            "description": "Filter by whether the Bundle is used as a Membership",
+            "type": {
+              "kind": "SCALAR",
+              "name": "Boolean",
+              "ofType": null
+            },
+            "defaultValue": null
           }
         ],
         "interfaces": null,
@@ -3615,6 +3784,22 @@
         "description": "Represents a certificate record for a user",
         "fields": [
           {
+            "name": "issuedId",
+            "description": "The unique identifier for this issued certificate",
+            "args": [],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "name": "ID",
+                "kind": "SCALAR",
+                "ofType": null
+              }
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
             "name": "course",
             "description": "The course for which this certificate was issued",
             "args": [],
@@ -3673,18 +3858,6 @@
             "type": {
               "kind": "SCALAR",
               "name": "DateTime",
-              "ofType": null
-            },
-            "isDeprecated": false,
-            "deprecationReason": null
-          },
-          {
-            "name": "issuedId",
-            "description": "The unique identifier for this issued certificate",
-            "args": [],
-            "type": {
-              "kind": "SCALAR",
-              "name": "ID",
               "ofType": null
             },
             "isDeprecated": false,
@@ -5900,6 +6073,18 @@
             "deprecationReason": null
           },
           {
+            "name": "allowDownloads",
+            "description": "Whether the SCO iframe sandbox includes allow-downloads (null = default false)",
+            "args": [],
+            "type": {
+              "kind": "SCALAR",
+              "name": "Boolean",
+              "ofType": null
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
             "name": "completionCriterion",
             "description": "How this SCORM course is marked complete (null = default \"completed\")",
             "args": [],
@@ -5924,12 +6109,36 @@
             "deprecationReason": null
           },
           {
+            "name": "customLogo",
+            "description": "Optional SCORM player header logo URL (null = use the site course-player logo)",
+            "args": [],
+            "type": {
+              "kind": "SCALAR",
+              "name": "String",
+              "ofType": null
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
             "name": "launchStyle",
             "description": "How this SCORM course launches for learners (null = default \"standard\")",
             "args": [],
             "type": {
               "kind": "ENUM",
               "name": "ScormLaunchStyle",
+              "ofType": null
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "logoSize",
+            "description": "SCORM player header logo height in px (null = default 64)",
+            "args": [],
+            "type": {
+              "kind": "SCALAR",
+              "name": "Int",
               "ofType": null
             },
             "isDeprecated": false,
@@ -6276,7 +6485,19 @@
           },
           {
             "name": "font",
-            "description": "The font that was used by course player",
+            "description": "The body/paragraph font that was used by course player",
+            "args": [],
+            "type": {
+              "kind": "SCALAR",
+              "name": "String",
+              "ofType": null
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "headerFont",
+            "description": "The heading font that was used by course player",
             "args": [],
             "type": {
               "kind": "SCALAR",
@@ -6989,6 +7210,22 @@
           {
             "name": "courseCompletionMessageEnabled",
             "description": "Whether or not students shall receive a message upon course completion",
+            "args": [],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "name": "Boolean",
+                "kind": "SCALAR",
+                "ofType": null
+              }
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "presentationCompletionRequired",
+            "description": "Presentation lessons require learners to reach the last slide before the lesson can be marked complete",
             "args": [],
             "type": {
               "kind": "NON_NULL",
@@ -9276,6 +9513,12 @@
             "deprecationReason": null
           },
           {
+            "name": "GROUP_ORDERS_REUSE_SEATS",
+            "description": "Group orders reuse seats",
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
             "name": "INVOICES",
             "description": "Invoices",
             "isDeprecated": false,
@@ -9302,6 +9545,12 @@
           {
             "name": "MULTIMEDIA_UPLOAD",
             "description": "Multimedia upload",
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "ONBOARDING_FORM",
+            "description": "Onboarding Form",
             "isDeprecated": false,
             "deprecationReason": null
           },
@@ -9866,14 +10115,14 @@
         "description": "Represents information about a Group",
         "fields": [
           {
-            "name": "createdAt",
-            "description": "The date when the Group was created",
+            "name": "id",
+            "description": "The group ID",
             "args": [],
             "type": {
               "kind": "NON_NULL",
               "name": null,
               "ofType": {
-                "name": "DateTime",
+                "name": "ID",
                 "kind": "SCALAR",
                 "ofType": null
               }
@@ -9882,14 +10131,14 @@
             "deprecationReason": null
           },
           {
-            "name": "id",
-            "description": "The unique Group Id",
+            "name": "createdAt",
+            "description": "The date when the Group was created",
             "args": [],
             "type": {
               "kind": "NON_NULL",
               "name": null,
               "ofType": {
-                "name": "ID",
+                "name": "DateTime",
                 "kind": "SCALAR",
                 "ofType": null
               }
@@ -10103,6 +10352,24 @@
             "defaultValue": null
           },
           {
+            "name": "ids",
+            "description": "Filter to groups with these ids. Used to hydrate selected groups that are not on the first catalog page.",
+            "type": {
+              "kind": "LIST",
+              "name": null,
+              "ofType": {
+                "name": null,
+                "kind": "NON_NULL",
+                "ofType": {
+                  "name": "ID",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              }
+            },
+            "defaultValue": null
+          },
+          {
             "name": "name",
             "description": "Filter to groups whose name contains this value (case-insensitive, partial match).",
             "type": {
@@ -10190,8 +10457,20 @@
         "interfaces": null,
         "enumValues": [
           {
+            "name": "EDIT_USER",
+            "description": "Scope groups to those whose members the actor may edit",
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
             "name": "IMPORT_USER",
             "description": "Scope groups to those the actor may assign during users import",
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "VIEW_USER",
+            "description": "Scope groups to those whose members the actor may view",
             "isDeprecated": false,
             "deprecationReason": null
           }
@@ -12403,16 +12682,6 @@
         "kind": "SCALAR",
         "name": "NonNegativeInt",
         "description": "Represents non-fractional signed whole numeric values with a value of 0 or more",
-        "fields": null,
-        "inputFields": null,
-        "interfaces": null,
-        "enumValues": null,
-        "possibleTypes": null
-      },
-      {
-        "kind": "SCALAR",
-        "name": "NumericId",
-        "description": "An ID containing only digits, transported as a string",
         "fields": null,
         "inputFields": null,
         "interfaces": null,
@@ -15430,6 +15699,16 @@
         "fields": null,
         "inputFields": [
           {
+            "name": "accessExpiresOn",
+            "description": "Civil end date for every new enrollment. Null clears. Omit to leave stored.",
+            "type": {
+              "kind": "SCALAR",
+              "name": "Date",
+              "ofType": null
+            },
+            "defaultValue": null
+          },
+          {
             "name": "amount",
             "description": "The price amount expressed in the subunit of the product currency",
             "type": {
@@ -15868,6 +16147,51 @@
               "kind": "OBJECT",
               "name": "Space",
               "ofType": null
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "assignmentSubmissionHistory",
+            "description": "Submission versions and email audit for one learner on one assignment",
+            "args": [
+              {
+                "name": "assignmentId",
+                "description": "Assignment id",
+                "type": {
+                  "kind": "NON_NULL",
+                  "name": null,
+                  "ofType": {
+                    "name": "ID",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                },
+                "defaultValue": null
+              },
+              {
+                "name": "userId",
+                "description": "Learner user id",
+                "type": {
+                  "kind": "NON_NULL",
+                  "name": null,
+                  "ofType": {
+                    "name": "ID",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                },
+                "defaultValue": null
+              }
+            ],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "name": "AssignmentSubmissionHistory",
+                "kind": "OBJECT",
+                "ofType": null
+              }
             },
             "isDeprecated": false,
             "deprecationReason": null
@@ -18564,6 +18888,12 @@
             "description": "A seat group used for team training.",
             "isDeprecated": false,
             "deprecationReason": null
+          },
+          {
+            "name": "USER_GROUPS",
+            "description": "Groups used to scope which users a role can act on.",
+            "isDeprecated": false,
+            "deprecationReason": null
           }
         ],
         "possibleTypes": null
@@ -18705,6 +19035,12 @@
             "deprecationReason": null
           },
           {
+            "name": "BY_BUNDLE",
+            "description": "Permissions are scoped to specific bundles.",
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
             "name": "BY_COMMUNITY",
             "description": "Permissions are scoped to specific communities.",
             "isDeprecated": false,
@@ -18737,6 +19073,12 @@
           {
             "name": "BY_SEAT_GROUP",
             "description": "Permissions are scoped to specific seat groups.",
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "BY_USER_GROUP",
+            "description": "Permissions are scoped to users via group membership (Users domain).",
             "isDeprecated": false,
             "deprecationReason": null
           }
@@ -19363,7 +19705,7 @@
             "args": [
               {
                 "name": "filter",
-                "description": "Assignment submission filter (status/statuses are ignored — the counts split on them)",
+                "description": "Assignment submission filter (status/statuses are ignored — the counts split\non them). latestOnly still limits every bucket to the newest attempt per\nlearner and assignment.",
                 "type": {
                   "kind": "INPUT_OBJECT",
                   "name": "AssignmentSubmissionFilter",
@@ -20991,8 +21333,20 @@
         "interfaces": null,
         "enumValues": [
           {
+            "name": "BUNDLE",
+            "description": "Membership (bundle) access type",
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
             "name": "COURSE",
             "description": "Course access type",
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "GROUP",
+            "description": "Group access type",
             "isDeprecated": false,
             "deprecationReason": null
           }
@@ -21259,6 +21613,297 @@
             "type": {
               "kind": "OBJECT",
               "name": "SpaceMember",
+              "ofType": null
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          }
+        ],
+        "inputFields": null,
+        "interfaces": [],
+        "enumValues": null,
+        "possibleTypes": null
+      },
+      {
+        "kind": "OBJECT",
+        "name": "SubmissionFeedbackEmail",
+        "description": "Append-only email audit row for a submission version (side panel Messages)",
+        "fields": [
+          {
+            "name": "bodyHtml",
+            "description": "Sanitized HTML body for admin display",
+            "args": [],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "name": "String",
+                "kind": "SCALAR",
+                "ofType": null
+              }
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "context",
+            "description": "Why the email was sent",
+            "args": [],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "name": "SubmissionFeedbackEmailContext",
+                "kind": "ENUM",
+                "ofType": null
+              }
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "emailDeliveryInstanceId",
+            "description": "Underlying EmailDeliveryInstance id",
+            "args": [],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "name": "ID",
+                "kind": "SCALAR",
+                "ofType": null
+              }
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "id",
+            "description": "SubmissionEmailDelivery id",
+            "args": [],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "name": "ID",
+                "kind": "SCALAR",
+                "ofType": null
+              }
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "sender",
+            "description": "Admin who sent the email",
+            "args": [],
+            "type": {
+              "kind": "OBJECT",
+              "name": "User",
+              "ofType": null
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "sentAt",
+            "description": "When the email was sent",
+            "args": [],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "name": "DateTime",
+                "kind": "SCALAR",
+                "ofType": null
+              }
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "snippet",
+            "description": "Plain-text preview derived from body or subject",
+            "args": [],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "name": "String",
+                "kind": "SCALAR",
+                "ofType": null
+              }
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "subject",
+            "description": "Email subject",
+            "args": [],
+            "type": {
+              "kind": "SCALAR",
+              "name": "String",
+              "ofType": null
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          }
+        ],
+        "inputFields": null,
+        "interfaces": [],
+        "enumValues": null,
+        "possibleTypes": null
+      },
+      {
+        "kind": "ENUM",
+        "name": "SubmissionFeedbackEmailContext",
+        "description": "Why a submission-tied email was sent",
+        "fields": null,
+        "inputFields": null,
+        "interfaces": null,
+        "enumValues": [
+          {
+            "name": "BULK_REVIEW",
+            "description": "Email sent from bulk approve/reject",
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "EMAIL_LEARNER",
+            "description": "Standalone Email learner message",
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "REVIEW",
+            "description": "Email sent as part of approve/reject review",
+            "isDeprecated": false,
+            "deprecationReason": null
+          }
+        ],
+        "possibleTypes": null
+      },
+      {
+        "kind": "OBJECT",
+        "name": "SubmissionVersion",
+        "description": "One learner attempt for assignment submission history",
+        "fields": [
+          {
+            "name": "attemptNumber",
+            "description": "1-based chronological attempt index",
+            "args": [],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "name": "Int",
+                "kind": "SCALAR",
+                "ofType": null
+              }
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "createdAt",
+            "description": "When the attempt was submitted",
+            "args": [],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "name": "DateTime",
+                "kind": "SCALAR",
+                "ofType": null
+              }
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "emails",
+            "description": "Emails linked to this attempt (side panel only, not modal timeline)",
+            "args": [],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "name": null,
+                "kind": "LIST",
+                "ofType": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "SubmissionFeedbackEmail",
+                    "kind": "OBJECT",
+                    "ofType": null
+                  }
+                }
+              }
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "file",
+            "description": "Uploaded file metadata",
+            "args": [],
+            "type": {
+              "kind": "OBJECT",
+              "name": "AssignmentFile",
+              "ofType": null
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "id",
+            "description": "Submission id",
+            "args": [],
+            "type": {
+              "kind": "NON_NULL",
+              "name": null,
+              "ofType": {
+                "name": "ID",
+                "kind": "SCALAR",
+                "ofType": null
+              }
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "reviewedAt",
+            "description": "When the attempt was last reviewed",
+            "args": [],
+            "type": {
+              "kind": "SCALAR",
+              "name": "DateTime",
+              "ofType": null
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "reviewer",
+            "description": "Admin who reviewed the attempt; null for auto-approve and legacy rows",
+            "args": [],
+            "type": {
+              "kind": "OBJECT",
+              "name": "User",
+              "ofType": null
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "status",
+            "description": "Review status",
+            "args": [],
+            "type": {
+              "kind": "ENUM",
+              "name": "AssignmentSubmissionStatus",
               "ofType": null
             },
             "isDeprecated": false,
@@ -23001,6 +23646,18 @@
           {
             "name": "lastName",
             "description": "The user's last name.",
+            "args": [],
+            "type": {
+              "kind": "SCALAR",
+              "name": "String",
+              "ofType": null
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "lifecycleState",
+            "description": "The lifecycle state of the user account",
             "args": [],
             "type": {
               "kind": "SCALAR",
