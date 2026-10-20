@@ -2,6 +2,7 @@
 
 namespace WooNinja\ThinkificSaloon\Tests\Unit\Services;
 
+use Carbon\Carbon;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
 use WooNinja\ThinkificSaloon\DataTransferObjects\Enrollments\CreateEnrollment;
@@ -184,6 +185,60 @@ class EnrollmentServiceTest extends TestCase
         $this->assertTrue($response->successful());
     }
 
+    public function test_update_body_omits_null_expiry_by_default(): void
+    {
+        $request = new Update(new UpdateEnrollment(
+            enrollment_id: 500,
+            activated_at: Carbon::parse('2026-01-15T00:00:00Z'),
+            expiry_date: null,
+        ));
+
+        $this->assertSame(['activated_at' => '2026-01-15T00:00:00+00:00'], $request->body()->all());
+    }
+
+    /**
+     * Regression test: Thinkific keeps the current end date when expiry_date is
+     * omitted, so removing it requires an explicit JSON null.
+     */
+    public function test_update_body_sends_explicit_null_expiry_when_clearing(): void
+    {
+        $request = new Update(new UpdateEnrollment(
+            enrollment_id: 500,
+            activated_at: null,
+            expiry_date: null,
+            clear_expiry_date: true,
+        ));
+
+        $body = $request->body()->all();
+
+        $this->assertArrayHasKey('expiry_date', $body);
+        $this->assertNull($body['expiry_date']);
+        $this->assertArrayNotHasKey('activated_at', $body);
+    }
+
+    public function test_update_body_prefers_a_date_over_clear_expiry_date(): void
+    {
+        $request = new Update(new UpdateEnrollment(
+            enrollment_id: 500,
+            activated_at: null,
+            expiry_date: Carbon::parse('2026-11-19T00:00:00Z'),
+            clear_expiry_date: true,
+        ));
+
+        $this->assertSame(['expiry_date' => '2026-11-19T00:00:00+00:00'], $request->body()->all());
+    }
+
+    public function test_update_body_sends_expiry_as_iso8601(): void
+    {
+        $request = new Update(new UpdateEnrollment(
+            enrollment_id: 500,
+            activated_at: null,
+            expiry_date: Carbon::parse('2026-11-19T00:00:00Z'),
+        ));
+
+        $this->assertSame(['expiry_date' => '2026-11-19T00:00:00+00:00'], $request->body()->all());
+    }
+
     public function test_expire_sends_an_update_with_a_past_expiry_date(): void
     {
         $this->mockGlobalRequests([
@@ -262,6 +317,21 @@ class EnrollmentServiceTest extends TestCase
         ]);
 
         $this->assertFalse($this->service->enrollments->isUserEnrolledInCourse('nobody@example.com', 42));
+    }
+
+    public function test_is_user_enrolled_in_course_rejects_an_empty_email(): void
+    {
+        $this->mockGlobalRequests([
+            Enrollments::class => MockResponse::make(['items' => [], 'meta' => []], 200),
+        ]);
+
+        $this->expectException(\InvalidArgumentException::class);
+
+        try {
+            $this->service->enrollments->isUserEnrolledInCourse('', 1);
+        } finally {
+            MockClient::global()->assertNothingSent();
+        }
     }
 
     public function test_enrollment_service_exists(): void

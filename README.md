@@ -351,6 +351,10 @@ the notes in the Data Model section):
 | `Query.communityUser` | Requires an `id` **or** a `userId`; `communityId` alone errors, so the SDK throws `InvalidArgumentException` with a clear message. |
 | `GET /users/{id}/authentications/{provider}` | `provider` accepts only `SSO` or `OPENID_CONNECT`; any other value is HTTP 400 "Invalid provider". |
 | `GET /promotions/by_coupon` | Returns 404 when no promotion matches the `product_id` + `coupon_code` pair (data-dependent, not an SDK error). |
+| `PUT /enrollments/{id}` | An omitted `expiry_date` keeps the current end date; only an explicit `"expiry_date": null` removes it (`UpdateEnrollment::$clear_expiry_date`). An omitted `activated_at` keeps the start date. Returns 204 either way. |
+| `PUT /bundles/{id}/enrollments` | The opposite: an omitted `expiry_date` removes the end date, and an omitted `activated_at` sets it to `null`, on every course row. The write applies one set of dates to all rows immediately; a later course-level update to one row is not overwritten. |
+| `GET /bundles/{id}/enrollments` | One row per course per user (ids match `/enrollments`); expired rows included by default. `query[user_id]`, `query[email]` (exact, case-insensitive) and `query[expired]=true\|false` work and combine. An empty `query[email]` is ignored and returns every user's rows. |
+| `POST /users` | Returns 422 (e.g. "Job Title is required") when the site has a required custom profile field; pass it in `custom_profile_fields`. |
 
 ## Supported Endpoints
 
@@ -447,6 +451,27 @@ For a bundle, the `productable_id` is the **Bundle** id: list its courses with
 `$client->bundles->courses($product->productable_id)` and enrol at bundle level
 with `$client->bundles->createEnrollment(new CreateBundleEnrollment(
 productable_id: $product->productable_id, ...))`.
+
+**Enrollment dates: course vs bundle endpoints.** These were verified against the live API and differ:
+
+| | `PUT /enrollments/{id}` (`enrollments->update()`) | `PUT /bundles/{id}/enrollments` (`bundles->updateEnrollment()`) |
+| --- | --- | --- |
+| `expiry_date` null | Keeps the current end date. Set `clear_expiry_date: true` to remove it | Removes the end date on every course row |
+| `activated_at` null | Keeps the current start date | Clears the start date on every course row |
+
+- A bundle enrollment is one ordinary course enrollment per course, with the same ids as in `/enrollments`.
+  A bundle write gives every row the same dates, immediately. For per-course dates, follow it with a
+  course-level `enrollments->update()`, which sticks.
+- `bundles->enrollments()` includes expired rows by default. Filter with `query[user_id]`, `query[email]`
+  and `query[expired]` (`true` or `false`); the filters combine. `query[email]` needs the exact email
+  (case-insensitive). An **empty** `query[email]` is ignored and returns every user's rows, so the SDK's
+  user helpers throw `InvalidArgumentException` for an empty email instead of sending the request.
+- `bundles->isUserEnrolled()` is true only when the user has rows and **every** row is active.
+  `hasActiveEnrollment()` checks for at least one active row, and `hasAnyEnrollment()` for any row, expired or not.
+- `bundles->expireEnrollment()` clears `activated_at` on every row. `expireEnrollmentKeepingStartDates()`
+  expires each row through the course endpoint instead, which keeps start dates. **Only use it if absolutely
+  necessary:** it sends one request per course, and a bundle can hold hundreds of courses, so it can exhaust the
+  rate limit (120/min by default) for a single user. Prefer `expireEnrollment()`, which is one request.
 
 ### GraphQL: how the objects relate
 
