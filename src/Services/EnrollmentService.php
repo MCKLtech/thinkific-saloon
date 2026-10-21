@@ -43,6 +43,10 @@ class EnrollmentService extends Resource implements EnrollmentServiceInterface
     /**
      * List enrollments. Optional filters can be passed.
      *
+     * Expired enrollments are included unless query[expired]=false is set
+     * (query[expired]=true returns only expired ones). query[email] needs the
+     * exact email (case-insensitive); an empty value is ignored by Thinkific.
+     *
      * @see https://developers.thinkific.com/api/api-documentation/#/Enrollments/getEnrollments
      * @param array $filters
      * @return PagedPaginator
@@ -71,6 +75,9 @@ class EnrollmentService extends Resource implements EnrollmentServiceInterface
 
     /**
      * Update an Enrollment
+     *
+     * A null expiry_date keeps the current end date; set clear_expiry_date on
+     * the DTO to remove it. A null activated_at keeps the current start date.
      * @see https://developers.thinkific.com/api/api-documentation/#/Enrollments/updateEnrollment
      *
      * @param UpdateEnrollmentInterface $enrollment
@@ -85,7 +92,8 @@ class EnrollmentService extends Resource implements EnrollmentServiceInterface
     }
 
     /**
-     * Expire an Enrollment
+     * Expire an Enrollment by setting the expiry to the end of yesterday.
+     * The enrollment's activated_at is kept.
      *
      * @param DeleteEnrollmentInterface $enrollment_id
      * @return Response
@@ -156,20 +164,6 @@ class EnrollmentService extends Resource implements EnrollmentServiceInterface
         return $this->paginatorHasAnyItems(
             $this->enrollmentsForUserInCourse($user_id_or_email, $course_id, array_merge($filters, ['limit' => 1]))
         );
-    }
-
-    /**
-     * Determine the Thinkific Query Filter for finding a user based on ID or Email
-     *
-     * @param int|string $user_id_or_email
-     * @return array
-     */
-    private function getUserFilter(int|string $user_id_or_email): array
-    {
-        if (is_numeric($user_id_or_email))
-            return ['query[user_id]' => $user_id_or_email];
-        else
-            return ['query[email]' => $user_id_or_email];
     }
 
 

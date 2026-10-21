@@ -34,7 +34,17 @@ final class Update extends Request implements HasBody
             'expiry_date' => $this->updateEnrollment->expiry_date?->toIso8601String()
         ];
 
-        return $this->removeEmptyArrayValues($body);
+        $body = $this->removeEmptyArrayValues($body);
+
+        /**
+         * Thinkific keeps the current end date when expiry_date is omitted, so
+         * removing it requires an explicit null.
+         */
+        if ($this->updateEnrollment->clear_expiry_date && $this->updateEnrollment->expiry_date === null) {
+            $body['expiry_date'] = null;
+        }
+
+        return $body;
     }
 
 }

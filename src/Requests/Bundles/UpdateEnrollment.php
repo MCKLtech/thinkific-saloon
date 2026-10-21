@@ -6,7 +6,6 @@ use Saloon\Contracts\Body\HasBody;
 use Saloon\Enums\Method;
 use Saloon\Http\Request;
 use Saloon\Traits\Body\HasJsonBody;
-use WooNinja\ThinkificSaloon\DataTransferObjects\Bundles\CreateBundleEnrollment;
 use WooNinja\ThinkificSaloon\DataTransferObjects\Bundles\UpdateBundleEnrollment;
 
 final class UpdateEnrollment extends Request implements HasBody
@@ -34,7 +33,13 @@ final class UpdateEnrollment extends Request implements HasBody
             'expiry_date' => $this->updateBundleEnrollment->expiry_date?->toIso8601String(),
         ];
 
-        return array_filter($body, fn($value) => $value !== null);
+        /**
+         * On this endpoint Thinkific clears an omitted expiry_date, so a null is
+         * always sent explicitly to make "no end date" visible in the request.
+         * activated_at is still omitted when null, which clears it on every
+         * course row of the bundle.
+         */
+        return array_filter($body, fn($value, $key) => $value !== null || $key === 'expiry_date', ARRAY_FILTER_USE_BOTH);
     }
 
 }
