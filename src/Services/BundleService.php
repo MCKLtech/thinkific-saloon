@@ -11,13 +11,11 @@ use WooNinja\ThinkificSaloon\DataTransferObjects\Bundles\Bundle;
 use WooNinja\ThinkificSaloon\DataTransferObjects\Bundles\CreateBundleEnrollment;
 use WooNinja\ThinkificSaloon\DataTransferObjects\Bundles\UpdateBundleEnrollment;
 use WooNinja\ThinkificSaloon\DataTransferObjects\Enrollments\Enrollment;
-use WooNinja\ThinkificSaloon\DataTransferObjects\Enrollments\UpdateEnrollment as UpdateCourseEnrollment;
 use WooNinja\ThinkificSaloon\Requests\Bundles\Courses;
 use WooNinja\ThinkificSaloon\Requests\Bundles\CreateEnrollment;
 use WooNinja\ThinkificSaloon\Requests\Bundles\Enrollments;
 use WooNinja\ThinkificSaloon\Requests\Bundles\Get;
 use WooNinja\ThinkificSaloon\Requests\Bundles\UpdateEnrollment;
-use WooNinja\ThinkificSaloon\Requests\Enrollments\Update as UpdateCourseEnrollmentRequest;
 
 class BundleService extends Resource
 {
@@ -112,8 +110,7 @@ class BundleService extends Resource
      * Expire an enrollment in a bundle by setting the expiry to the end of yesterday.
      *
      * This sends no activated_at, so Thinkific clears activated_at on every
-     * course row of the bundle. expireEnrollmentKeepingStartDates() keeps them,
-     * but costs one request per course; use it only if absolutely necessary.
+     * course row of the bundle.
      *
      * @param int $productable_id
      * @param int $user_id
@@ -132,40 +129,6 @@ class BundleService extends Resource
 
         return $this->connector
             ->send(new UpdateEnrollment($enrollment));
-    }
-
-    /**
-     * Expire each of the user's course rows in a bundle with a course-level
-     * update, which keeps every row's activated_at. Costs one request per course
-     * row instead of one per bundle.
-     *
-     * Only use this if keeping start dates is absolutely necessary. A bundle can
-     * hold hundreds of courses, so this can send hundreds of requests per user
-     * and quickly exhaust the rate limit (120/min by default). Prefer
-     * expireEnrollment(), which is a single request.
-     *
-     * @param int $productable_id
-     * @param int|string $user_id_or_email
-     * @return Response[] Keyed by enrollment ID
-     * @throws FatalRequestException
-     * @throws RequestException
-     */
-    public function expireEnrollmentKeepingStartDates(int $productable_id, int|string $user_id_or_email): array
-    {
-        $expiry_date = Carbon::yesterday()->endOfDay();
-        $responses = [];
-
-        foreach ($this->enrollmentsForUser($productable_id, $user_id_or_email) as $row) {
-            $responses[$row->id] = $this->connector->send(new UpdateCourseEnrollmentRequest(
-                new UpdateCourseEnrollment(
-                    enrollment_id: $row->id,
-                    activated_at: null,
-                    expiry_date: $expiry_date
-                )
-            ));
-        }
-
-        return $responses;
     }
 
     /**

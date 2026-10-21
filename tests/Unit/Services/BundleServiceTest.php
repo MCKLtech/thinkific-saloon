@@ -15,7 +15,6 @@ use WooNinja\ThinkificSaloon\Requests\Bundles\CreateEnrollment;
 use WooNinja\ThinkificSaloon\Requests\Bundles\Enrollments;
 use WooNinja\ThinkificSaloon\Requests\Bundles\Get;
 use WooNinja\ThinkificSaloon\Requests\Bundles\UpdateEnrollment;
-use WooNinja\ThinkificSaloon\Requests\Enrollments\Update as CourseEnrollmentUpdate;
 use WooNinja\ThinkificSaloon\Tests\TestCase;
 
 class BundleServiceTest extends TestCase
@@ -232,7 +231,7 @@ class BundleServiceTest extends TestCase
     {
         $this->mockBundleRows([$this->mockEnrollmentData()]);
 
-        foreach (['isUserEnrolled', 'hasActiveEnrollment', 'hasAnyEnrollment', 'enrollmentsForUser', 'expireEnrollmentKeepingStartDates'] as $method) {
+        foreach (['isUserEnrolled', 'hasActiveEnrollment', 'hasAnyEnrollment', 'enrollmentsForUser'] as $method) {
             try {
                 $this->service->bundles->{$method}(10, $email);
                 $this->fail("{$method}() accepted an empty email");
@@ -352,41 +351,5 @@ class BundleServiceTest extends TestCase
             return !array_key_exists('activated_at', $body)
                 && $body['expiry_date'] === Carbon::yesterday()->endOfDay()->toIso8601String();
         });
-    }
-
-    public function test_expire_enrollment_keeping_start_dates_updates_each_course_row(): void
-    {
-        $this->mockGlobalRequests([
-            Enrollments::class => MockResponse::make([
-                'items' => [
-                    $this->mockEnrollmentData(['id' => 101, 'course_id' => 1]),
-                    $this->mockEnrollmentData(['id' => 102, 'course_id' => 2]),
-                ],
-                'meta' => ['pagination' => [
-                    'current_page' => 1, 'next_page' => null, 'prev_page' => 0,
-                    'total_pages' => 1, 'total_items' => 2, 'entries_info' => '',
-                ]],
-            ], 200),
-            CourseEnrollmentUpdate::class => MockResponse::make([], 204),
-        ]);
-
-        $responses = $this->service->bundles->expireEnrollmentKeepingStartDates(10, 1);
-
-        $this->assertSame([101, 102], array_keys($responses));
-
-        foreach ([101, 102] as $id) {
-            MockClient::global()->assertSent(function (Request $request) use ($id) {
-                if (!$request instanceof CourseEnrollmentUpdate) {
-                    return false;
-                }
-
-                $body = $request->body()->all();
-
-                return $request->resolveEndpoint() === "enrollments/{$id}"
-                    && !array_key_exists('activated_at', $body)
-                    && isset($body['expiry_date']);
-            });
-        }
-        MockClient::global()->assertNotSent(UpdateEnrollment::class);
     }
 }

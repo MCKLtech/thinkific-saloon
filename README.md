@@ -468,10 +468,7 @@ productable_id: $product->productable_id, ...))`.
   user helpers throw `InvalidArgumentException` for an empty email instead of sending the request.
 - `bundles->isUserEnrolled()` is true only when the user has rows and **every** row is active.
   `hasActiveEnrollment()` checks for at least one active row, and `hasAnyEnrollment()` for any row, expired or not.
-- `bundles->expireEnrollment()` clears `activated_at` on every row. `expireEnrollmentKeepingStartDates()`
-  expires each row through the course endpoint instead, which keeps start dates. **Only use it if absolutely
-  necessary:** it sends one request per course, and a bundle can hold hundreds of courses, so it can exhaust the
-  rate limit (120/min by default) for a single user. Prefer `expireEnrollment()`, which is one request.
+- `bundles->expireEnrollment()` clears `activated_at` on every course row of the bundle.
 
 ### GraphQL: how the objects relate
 
