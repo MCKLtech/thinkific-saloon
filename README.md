@@ -206,6 +206,50 @@ $index = $client->community->postsWithReplies('com_1');
 the per-minute budget — size `per_page` / `replies_per_page` / `max_depth` to the budget and run
 large exports as a background job.
 
+### Assignments: grading submissions
+
+`assignments` covers the review queue: `pendingAssignments()` lists submissions awaiting review,
+`submissionHistory($assignment_content_id, $user_id)` returns one learner's full history, and
+`update()` approves or rejects a submission. Note that `update()` takes the **AssignmentSubmission**
+id (`$submission->id` from either of the first two calls), not the AssignmentContent id used by
+`submissionHistory()`.
+
+```php
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\Enums\AssignmentStatus;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\UpdateAssignment;
+use WooNinja\ThinkificSaloon\GraphQL\Exceptions\AssignmentSubmissionException;
+
+foreach ($client->assignments->pendingAssignments()->items() as $submission) {
+    // ...
+}
+
+$history = $client->assignments->submissionHistory($assignment_content_id, $user_id);
+
+try {
+    $graded = $client->assignments->update(new UpdateAssignment(
+        submission_id: $submission->id,
+        status: AssignmentStatus::APPROVED,
+        message: 'Nice work — see the notes on page 2.', // optional, emailed to the learner
+    ));
+} catch (AssignmentSubmissionException $e) {
+    // Field-level errors: NOT_FOUND, NOT_VALID, UPDATE_FAILED or EMAIL_FAILED.
+    if ($e->isEmailFailure()) {
+        // The status DID change; only the feedback email failed.
+        $graded = $e->getSubmission();
+    }
+}
+```
+
+`message` is emailed to the learner and is **not** stored on the submission. `EMAIL_FAILED` still
+means the status changed, and the updated submission is attached to the exception — read it with
+`$e->getSubmission()`; `$e->statusWasUpdated()` is false only for `NOT_FOUND`, `NOT_VALID` and
+`UPDATE_FAILED`.
+
+**Returning a graded file is not supported.** Thinkific's API cannot attach or return a graded file
+to the learner; the `file` on a submission (`$submission->file->url`) is the student's own upload.
+The only supported route for handing back a marked-up file is to put a link to it in the feedback
+`message` and host that file yourself.
+
 ## Support, Issues & Bugs
 
 This library is unofficial and is not endorsed or supported by Thinkific.

@@ -6,7 +6,9 @@ namespace WooNinja\ThinkificSaloon\GraphQL\Services;
 use Saloon\PaginationPlugin\Paginator;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\AssignmentSubmissionCounts;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\AssignmentSubmissionHistory;
+use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\CurrentSubmission;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\UpdateAssignment;
+use WooNinja\ThinkificSaloon\GraphQL\Exceptions\AssignmentSubmissionException;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Assignments\Assignments;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Assignments\SubmissionCounts;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Assignments\SubmissionHistory;
@@ -103,10 +105,26 @@ class AssignmentService extends Resource
             ->dtoOrFail();
     }
 
-    public function update(UpdateAssignment $updateAssignment): void
+    /**
+     * Approve or reject an assignment submission.
+     *
+     * The id on $updateAssignment is the AssignmentSubmission id, NOT the
+     * AssignmentContent id used by submissionHistory().
+     *
+     * $updateAssignment->message is optional feedback emailed to the learner;
+     * Thinkific does not store it on the submission. Thinkific's API also
+     * cannot attach a graded file back to a submission — the only supported
+     * way to return a file is to link to it in $message.
+     *
+     * @param UpdateAssignment $updateAssignment
+     * @return CurrentSubmission The submission as returned by Thinkific
+     * @throws AssignmentSubmissionException When Thinkific returns userErrors, or no submission
+     */
+    public function update(UpdateAssignment $updateAssignment): CurrentSubmission
     {
-        $this->connector
-            ->send(new Update($updateAssignment));
+        return $this->connector
+            ->send(new Update($updateAssignment))
+            ->dtoOrFail();
     }
 
     /**

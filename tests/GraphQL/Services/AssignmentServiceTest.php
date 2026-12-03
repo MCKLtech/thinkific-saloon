@@ -16,6 +16,7 @@ use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\SubmissionF
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\SubmissionVersion;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Assignments\UpdateAssignment;
 use WooNinja\ThinkificSaloon\GraphQL\DataTransferObjects\Users\User;
+use WooNinja\ThinkificSaloon\GraphQL\Exceptions\AssignmentSubmissionException;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Assignments\Assignments;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Assignments\SubmissionCounts;
 use WooNinja\ThinkificSaloon\GraphQL\Requests\Assignments\SubmissionHistory;
@@ -354,6 +355,209 @@ class AssignmentServiceTest extends GraphQLTestCase
         MockClient::getGlobal()->assertSent(
             fn (Update $request) => $request->getMethod() === Method::POST
         );
+    }
+
+    public function test_update_returns_mapped_submission_and_sends_variables(): void
+    {
+        $this->mockGql([
+            Update::class => $this->gqlResponse([
+                'updateAssignmentSubmissionStatus' => [
+                    'submission' => [
+                        'id'                      => 301,
+                        'status'                  => 'APPROVED',
+                        'createdAt'               => '2024-01-14T09:00:00Z',
+                        'updatedAt'               => '2024-02-01T12:00:00Z',
+                        'reviewedAt'              => '2024-02-01T12:00:00Z',
+                        'previousSubmissionCount' => 2,
+                        'file'                    => [
+                            'name'    => 'submission.pdf',
+                            'rawSize' => 2048,
+                            'size'    => '2 KB',
+                            'type'    => 'application/pdf',
+                            'url'     => 'https://example.com/files/submission.pdf',
+                        ],
+                        'reviewer'                => [
+                            'id'        => 7,
+                            'gid'       => 'gid://thinkific/User/7',
+                            'email'     => 'reviewer@example.com',
+                            'firstName' => 'Rita',
+                            'lastName'  => 'Reviewer',
+                        ],
+                    ],
+                    'userErrors' => [],
+                ],
+            ]),
+        ]);
+
+        $submission = $this->gql->assignments->update(
+            new UpdateAssignment(
+                submission_id: 301,
+                status: AssignmentStatus::APPROVED,
+                message: 'Nice work',
+            )
+        );
+
+        $this->assertInstanceOf(CurrentSubmission::class, $submission);
+        $this->assertSame('301', $submission->id);
+        $this->assertEquals('APPROVED', $submission->status);
+        $this->assertSame(2, $submission->previousSubmissionCount);
+        $this->assertInstanceOf(Carbon::class, $submission->reviewedAt);
+        $this->assertEquals('2024-02-01', $submission->reviewedAt->toDateString());
+
+        $this->assertInstanceOf(SubmissionFile::class, $submission->file);
+        $this->assertEquals('submission.pdf', $submission->file->name);
+        $this->assertEquals('https://example.com/files/submission.pdf', $submission->file->url);
+        $this->assertSame(2048, $submission->file->rawSize);
+
+        $this->assertInstanceOf(User::class, $submission->reviewer);
+        $this->assertEquals('Rita Reviewer', $submission->reviewer->getFullName());
+
+        MockClient::getGlobal()->assertSent(function (Update $request) {
+            return $request->body()->all()['variables'] === [
+                'input' => [
+                    'submissionId' => '301',
+                    'status'       => 'APPROVED',
+                    'message'      => 'Nice work',
+                ],
+            ];
+        });
+    }
+
+    public function test_update_omits_message_when_not_supplied(): void
+    {
+        $this->mockGql([
+            Update::class => $this->gqlResponse([
+                'updateAssignmentSubmissionStatus' => [
+                    'submission' => ['id' => 301, 'status' => 'APPROVED'],
+                    'userErrors' => [],
+                ],
+            ]),
+        ]);
+
+        $this->gql->assignments->update(new UpdateAssignment(301, AssignmentStatus::APPROVED));
+
+        MockClient::getGlobal()->assertSent(function (Update $request) {
+            $input = $request->body()->all()['variables']['input'];
+
+            return $input === ['submissionId' => '301', 'status' => 'APPROVED']
+                && ! array_key_exists('message', $input);
+        });
+    }
+
+    public function test_update_omits_message_when_empty_string(): void
+    {
+        $this->mockGql([
+            Update::class => $this->gqlResponse([
+                'updateAssignmentSubmissionStatus' => [
+                    'submission' => ['id' => 301, 'status' => 'REJECTED'],
+                    'userErrors' => [],
+                ],
+            ]),
+        ]);
+
+        $this->gql->assignments->update(new UpdateAssignment(301, AssignmentStatus::REJECTED, ''));
+
+        MockClient::getGlobal()->assertSent(function (Update $request) {
+            $input = $request->body()->all()['variables']['input'];
+
+            return $input === ['submissionId' => '301', 'status' => 'REJECTED']
+                && ! array_key_exists('message', $input);
+        });
+    }
+
+    public function test_update_email_failure_still_returns_the_updated_submission(): void
+    {
+        $this->mockGql([
+            Update::class => $this->gqlResponse([
+                'updateAssignmentSubmissionStatus' => [
+                    'submission' => [
+                        'id'                      => 301,
+                        'status'                  => 'APPROVED',
+                        'previousSubmissionCount' => 1,
+                        'file'                    => [
+                            'name' => 'submission.pdf',
+                            'url'  => 'https://example.com/files/submission.pdf',
+                        ],
+                        'reviewer'                => [
+                            'id'        => 7,
+                            'gid'       => 'gid://thinkific/User/7',
+                            'email'     => 'reviewer@example.com',
+                            'firstName' => 'Rita',
+                            'lastName'  => 'Reviewer',
+                        ],
+                    ],
+                    'userErrors' => [[
+                        'code'    => 'EMAIL_FAILED',
+                        'message' => 'The feedback email could not be sent.',
+                    ]],
+                ],
+            ]),
+        ]);
+
+        try {
+            $this->gql->assignments->update(
+                new UpdateAssignment(301, AssignmentStatus::APPROVED, 'Nice work')
+            );
+            $this->fail('Expected AssignmentSubmissionException.');
+        } catch (AssignmentSubmissionException $e) {
+            $this->assertTrue($e->isEmailFailure());
+            $this->assertTrue($e->statusWasUpdated());
+            $this->assertTrue($e->hasErrorCode('EMAIL_FAILED'));
+            $this->assertSame(['EMAIL_FAILED'], $e->getErrorCodes());
+            $this->assertCount(1, $e->getUserErrors());
+
+            $submission = $e->getSubmission();
+            $this->assertInstanceOf(CurrentSubmission::class, $submission);
+            $this->assertSame('301', $submission->id);
+            $this->assertEquals('APPROVED', $submission->status);
+            $this->assertInstanceOf(User::class, $submission->reviewer);
+        }
+    }
+
+    public function test_update_failed_error_means_status_did_not_change(): void
+    {
+        $this->mockGql([
+            Update::class => $this->gqlResponse([
+                'updateAssignmentSubmissionStatus' => [
+                    'submission' => null,
+                    'userErrors' => [[
+                        'code'    => 'UPDATE_FAILED',
+                        'message' => 'The submission could not be updated.',
+                    ]],
+                ],
+            ]),
+        ]);
+
+        try {
+            $this->gql->assignments->update(new UpdateAssignment(301, AssignmentStatus::REJECTED));
+            $this->fail('Expected AssignmentSubmissionException.');
+        } catch (AssignmentSubmissionException $e) {
+            $this->assertFalse($e->isEmailFailure());
+            $this->assertFalse($e->statusWasUpdated());
+            $this->assertSame(['UPDATE_FAILED'], $e->getErrorCodes());
+            $this->assertNull($e->getSubmission());
+        }
+    }
+
+    public function test_update_throws_when_payload_has_no_submission_and_no_errors(): void
+    {
+        $this->mockGql([
+            Update::class => $this->gqlResponse([
+                'updateAssignmentSubmissionStatus' => [
+                    'submission' => null,
+                    'userErrors' => [],
+                ],
+            ]),
+        ]);
+
+        try {
+            $this->gql->assignments->update(new UpdateAssignment(301, AssignmentStatus::APPROVED));
+            $this->fail('Expected AssignmentSubmissionException.');
+        } catch (AssignmentSubmissionException $e) {
+            $this->assertSame([], $e->getErrorCodes());
+            $this->assertNull($e->getSubmission());
+            $this->assertStringContainsString('no submission and no user errors', $e->getMessage());
+        }
     }
 
     // -------------------------------------------------------------------------
