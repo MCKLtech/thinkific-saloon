@@ -57,27 +57,46 @@ final class CertificatesForUser extends Request implements HasBody, HasRequestPa
             last_name: $user['lastName'],
         );
 
-        return array_map(fn($certificate) => new Certificate(
-            id: $certificate['id'],
-            credential_id: $certificate['issuedId'] ?? null,
-            pdf_download_path: $certificate['pdfDownloadPath'],
-            issued_at: !empty($certificate['issuedAt']) ? Carbon::parse($certificate['issuedAt']) : null,
-            expiry_date: isset($certificate['expiryDate']) ? Carbon::parse($certificate['expiryDate']) : null,
-            user: $owner,
-            course: new Course(
-                id: (int) $certificate['course']['id'],
-                title: $certificate['course']['title'],
-                name: $certificate['course']['name'],
-                slug: $certificate['course']['slug'],
-            ),
-            product: new Product(
-                id: $certificate['course']['product']['id'],
-                productable_id: $certificate['course']['product']['itemId'],
-                status: $certificate['course']['product']['status'],
-                slug: $certificate['course']['product']['slug'],
-                name: $certificate['course']['product']['name']
-            ),
-        ), $user['certificates']['nodes']);
+        $certificates = [];
+
+        // The schema types nodes as [CertificateRecord] (nullable items), so a
+        // null entry is skipped rather than allowed to fail the whole page.
+        foreach ($user['certificates']['nodes'] as $certificate) {
+            if (!is_array($certificate)) {
+                continue;
+            }
+
+            // CertificateRecord.course is nullable in the schema (e.g. the course was
+            // deleted after the certificate was issued). Such certificates are still
+            // returned, with course and product null, matching the DTO's ?Course/?Product.
+            // Course.product is non-null, so it is only absent when course itself is.
+            $course = $certificate['course'] ?? null;
+            $product = is_array($course) ? ($course['product'] ?? null) : null;
+
+            $certificates[] = new Certificate(
+                id: $certificate['id'],
+                credential_id: $certificate['issuedId'] ?? null,
+                pdf_download_path: $certificate['pdfDownloadPath'],
+                issued_at: !empty($certificate['issuedAt']) ? Carbon::parse($certificate['issuedAt']) : null,
+                expiry_date: isset($certificate['expiryDate']) ? Carbon::parse($certificate['expiryDate']) : null,
+                user: $owner,
+                course: is_array($course) ? new Course(
+                    id: (int) $course['id'],
+                    title: $course['title'],
+                    name: $course['name'],
+                    slug: $course['slug'],
+                ) : null,
+                product: is_array($product) ? new Product(
+                    id: $product['id'],
+                    productable_id: $product['itemId'],
+                    status: $product['status'],
+                    slug: $product['slug'],
+                    name: $product['name']
+                ) : null,
+            );
+        }
+
+        return $certificates;
     }
 
     protected function defaultBody(): array
